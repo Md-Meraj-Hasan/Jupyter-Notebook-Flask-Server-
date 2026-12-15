@@ -1,0 +1,74 @@
+name: Experimental LightGBM Android ARM64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-lightgbm-arm64:
+    name: Build LightGBM native library (Android ARM64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout application repository
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager "ndk;26.3.11579264" "cmake;3.22.1"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+
+      - name: Checkout pinned LightGBM source
+        run: |
+          git clone --depth 1 --branch v4.6.0 https://github.com/microsoft/LightGBM.git native-src
+
+      - name: Configure Android ARM64 CPU-only build
+        working-directory: native-src
+        run: |
+          cmake -S . -B build-android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DUSE_OPENMP=OFF \
+            -DUSE_MPI=OFF \
+            -DUSE_CUDA=OFF \
+            -DUSE_GPU=OFF
+
+      - name: Compile native library
+        working-directory: native-src
+        run: cmake --build build-android --config Release --parallel 2
+
+      - name: Verify ARM64 ELF and Android dependencies
+        working-directory: native-src
+        run: |
+          set -euo pipefail
+          LIB="$(find build-android -type f -name 'lib_lightgbm.so' -print -quit)"
+          test -n "$LIB"
+          echo "Native library: $LIB"
+          file "$LIB"
+          readelf -h "$LIB" | tee elf-header.txt
+          grep -q 'AArch64' elf-header.txt
+          readelf -d "$LIB" | tee elf-needed.txt
+          if grep -E 'libgomp|libomp|libcuda|libmpi' elf-needed.txt; then
+            echo "Unexpected optional runtime dependency detected."
+            exit 1
+          fi
+          mkdir -p ../native-artifact
+          cp "$LIB" ../native-artifact/lib_lightgbm.so
+          cp elf-header.txt elf-needed.txt ../native-artifact/
+
+      - name: Upload experimental native library
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightgbm-4.6.0-android-arm64-native-only
+          path: native-artifact/
+          if-no-files-found: error
+          retention-days: 14

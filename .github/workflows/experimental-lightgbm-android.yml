@@ -17,6 +17,10 @@ jobs:
 
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
+        with:
+          # "tools" is a retired SDK package. Install only platform-tools here;
+          # the pinned NDK and CMake packages are installed in the next step.
+          packages: platform-tools
 
       - name: Install pinned Android toolchain
         run: |

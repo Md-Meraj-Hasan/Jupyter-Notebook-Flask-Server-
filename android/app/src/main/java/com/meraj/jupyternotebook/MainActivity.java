@@ -173,6 +173,34 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void saveDiagnosticReport(String filename, String base64Data) {
+            try {
+                final byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                final String safeName = safeFilename(filename == null ? "library_diagnostic.txt" : filename);
+                handler.post(() -> {
+                    try {
+                        String treeText = getSharedPreferences("nicecoding_storage", MODE_PRIVATE)
+                                .getString("tree_uri", null);
+                        if (treeText == null) throw new java.io.IOException(
+                                "Coding folder is not connected. Use File > Connect Coding folder.");
+                        Uri treeUri = Uri.parse(treeText);
+                        requirePersistedTreePermission(treeUri);
+                        Uri root = DocumentsContract.buildDocumentUriUsingTree(
+                                treeUri, DocumentsContract.getTreeDocumentId(treeUri));
+                        Uri niceCoding = findOrCreateDirectory(treeUri, root, "NiceCoding");
+                        writeSafFile(niceCoding, safeName, "text/plain", bytes, true);
+                        notifyJs(true, "Saved: Coding/NiceCoding/" + safeName);
+                    } catch (Exception e) {
+                        notifyJs(false, "Report save failed: " +
+                                (e.getMessage() == null ? "Storage permission unavailable" : e.getMessage()));
+                    }
+                });
+            } catch (Exception e) {
+                notifyJs(false, "Invalid diagnostic report data");
+            }
+        }
+
+        @JavascriptInterface
         public void setupNiceCodingStorage() {
             handler.post(() -> {
                 try {
@@ -247,8 +275,7 @@ public class MainActivity extends Activity {
                      java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
                     byte[] buffer = new byte[8192];
                     int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        if (output.size() + count > 2 * 1024 * 1024) return null;
+                    while ((count = input.read(buffer)) != -1) {                        if (output.size() + count > 2 * 1024 * 1024) return null;
                         output.write(buffer, 0, count);
                     }
                     return new String(output.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
@@ -431,6 +458,26 @@ public class MainActivity extends Activity {
         return separator >= 0 ? saveKey.substring(0, separator + 1) + filename : filename;
     }
 
+    private void requirePersistedTreePermission(Uri treeUri) throws Exception {
+        boolean granted = false;
+        for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+            if (treeUri.equals(permission.getUri())
+                    && permission.isReadPermission() && permission.isWritePermission()) {
+                granted = true;
+                break;
+            }
+        }
+        if (!granted) throw new java.io.IOException(
+                "Coding folder permission is not saved. Reconnect the Coding folder and allow read/write access.");
+        Uri root = DocumentsContract.buildDocumentUriUsingTree(
+                treeUri, DocumentsContract.getTreeDocumentId(treeUri));
+        try (Cursor cursor = getContentResolver().query(root,
+                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst())
+                throw new java.io.IOException("Coding folder is unavailable. Reconnect it in File settings.");
+        }
+    }
+
     private void configureNiceCodingTree(Uri treeUri) throws Exception {
         Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri));
         Uri nice = findOrCreateDirectory(treeUri, rootDoc, "NiceCoding");
@@ -497,8 +544,7 @@ public class MainActivity extends Activity {
         page.addView(badge, new android.widget.LinearLayout.LayoutParams(-1, splashDp(19)));
 
         TextView title = splashText("NiceCoding", 31, Color.WHITE, true);
-        title.setLetterSpacing(-0.03f);
-        page.addView(title, new android.widget.LinearLayout.LayoutParams(-1, splashDp(39)));
+        title.setLetterSpacing(-0.03f);        page.addView(title, new android.widget.LinearLayout.LayoutParams(-1, splashDp(39)));
 
         TextView subtitle = splashText("All-in-One Offline Coding Workspace", 11, muted, false);
         page.addView(subtitle, new android.widget.LinearLayout.LayoutParams(-1, splashDp(21)));
@@ -747,8 +793,7 @@ public class MainActivity extends Activity {
         final Uri uri = pendingExternalFileUri;
         if (uri == null || !pageLoaded || webView == null) return;
         pendingExternalFileUri = null;
-        Thread worker = new Thread(() -> {
-            try {
+        Thread worker = new Thread(() -> {            try {
                 String name = null;
                 try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
                     if (cursor != null) {
@@ -842,7 +887,11 @@ public class MainActivity extends Activity {
                 Uri treeUri = data.getData();
                 try {
                     int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                    try { getContentResolver().takePersistableUriPermission(treeUri, flags); } catch (Exception ignored) { }
+                    int requiredFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                    if ((flags & requiredFlags) != requiredFlags)
+                        throw new java.io.IOException("Android did not grant both read and write access. Please select Coding again.");
+                    getContentResolver().takePersistableUriPermission(treeUri, flags);
+                    requirePersistedTreePermission(treeUri);
                     configureNiceCodingTree(treeUri);
                     notifyJs(true, "Storage ready. Existing NiceCoding folders were reused; missing folders were created. Choose Downloads in the Android folder picker, not the OPPO A55 storage root.");
                 } catch (Exception e) {

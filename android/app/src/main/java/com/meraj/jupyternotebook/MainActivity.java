@@ -247,8 +247,7 @@ public class MainActivity extends Activity {
                 File[] files = dir.listFiles();
                 JSONArray result = new JSONArray();
                 if (files == null) return result.toString();
-                java.util.Arrays.sort(files, (a,b) -> {                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
-                    return a.getName().compareToIgnoreCase(b.getName());
+                java.util.Arrays.sort(files, (a,b) -> {                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;                    return a.getName().compareToIgnoreCase(b.getName());
                 });
                 for (File f : files) {
                     if (f.isHidden()) continue;
@@ -478,6 +477,19 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean hasValidNiceCodingStorage() {
+        String treeText = getSharedPreferences("nicecoding_storage", MODE_PRIVATE)
+                .getString("tree_uri", null);
+        if (treeText == null) return false;
+        try {
+            requirePersistedTreePermission(Uri.parse(treeText));
+            return true;
+        } catch (Exception e) {
+            android.util.Log.w("NiceCodingStorage", "Stored folder permission is no longer valid", e);
+            return false;
+        }
+    }
+
     private void configureNiceCodingTree(Uri treeUri) throws Exception {
         Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri));
         Uri nice = findOrCreateDirectory(treeUri, rootDoc, "NiceCoding");
@@ -497,8 +509,7 @@ public class MainActivity extends Activity {
             if (!local.exists()) local.mkdirs();
             Uri folder = Uri.parse(getSharedPreferences("nicecoding_storage", MODE_PRIVATE).getString("folder_" + ws, ""));
             copyTreeContents(treeUri, DocumentsContract.getDocumentId(folder), local);
-        }        Python.getInstance().getModule("jupyter").callAttr("set_workspace_dir", workspaceLocalDir("notebook").getAbsolutePath());
-    }
+        }        Python.getInstance().getModule("jupyter").callAttr("set_workspace_dir", workspaceLocalDir("notebook").getAbsolutePath());    }
 
 
     // UI-only startup splash. Python/Flask startup code below is intentionally unchanged.
@@ -711,12 +722,10 @@ public class MainActivity extends Activity {
                     webView.setVisibility(View.VISIBLE);
                     // First launch only: ask the user to grant persistent access to Downloads.
                     // Once granted, NiceCoding/Notebook, Python and HTML_CSS are created automatically.
-                    if (!niceCodingSetupPromptLaunched && getSharedPreferences("nicecoding_storage", MODE_PRIVATE)
-                            .getString("tree_uri", null) == null) {
+                    if (!niceCodingSetupPromptLaunched && !hasValidNiceCodingStorage()) {
                         niceCodingSetupPromptLaunched = true;
                         handler.postDelayed(() -> {
-                            if (!isFinishing() && getSharedPreferences("nicecoding_storage", MODE_PRIVATE)
-                                    .getString("tree_uri", null) == null) {
+                            if (!isFinishing() && !hasValidNiceCodingStorage()) {
                                 try {
                                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                                     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -725,7 +734,7 @@ public class MainActivity extends Activity {
                                     intent.putExtra("android.content.extra.SHOW_ADVANCED", true);
                                     startActivityForResult(intent, NICECODING_TREE_REQUEST);
                                 } catch (Exception e) {
-                                    notifyJs(false, "Please allow Downloads folder access from File > Setup Downloads/NiceCoding.");
+                                    notifyJs(false, "Please reconnect the Coding folder from File > Setup Coding/NiceCoding and allow read/write access.");
                                 }
                             }
                         }, 650);
@@ -747,8 +756,7 @@ public class MainActivity extends Activity {
         serverThread.start();
 
         Thread waitThread = new Thread(() -> {
-            for (int i = 0; i < 90; i++) {                if (isFinishing()) return;
-                try {
+            for (int i = 0; i < 90; i++) {                if (isFinishing()) return;                try {
                     HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:8000/").openConnection();
                     c.setConnectTimeout(700);
                     c.setReadTimeout(700);
@@ -893,7 +901,7 @@ public class MainActivity extends Activity {
                     getContentResolver().takePersistableUriPermission(treeUri, flags);
                     requirePersistedTreePermission(treeUri);
                     configureNiceCodingTree(treeUri);
-                    notifyJs(true, "Storage ready. Existing NiceCoding folders were reused; missing folders were created. Choose Downloads in the Android folder picker, not the OPPO A55 storage root.");
+                    notifyJs(true, "Coding folder connected. NiceCoding and its workspace folders were created or reused. Read/write permission is saved for future launches.");
                 } catch (Exception e) {
                     notifyJs(false, "Could not set up NiceCoding folders: " + e.getMessage());
                 }

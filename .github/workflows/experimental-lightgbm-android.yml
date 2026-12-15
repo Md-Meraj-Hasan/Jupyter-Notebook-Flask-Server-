@@ -59,7 +59,7 @@ jobs:
         working-directory: native-src
         run: |
           set -euo pipefail
-          LIB="$(find build-android -type f -name 'lib_lightgbm.so' -print -quit)"
+          LIB="$(find . -type f -name 'lib_lightgbm.so' -not -path './build-android/CMakeFiles/*' -print -quit)"
           test -n "$LIB"
           echo "Native library: $LIB"
           file "$LIB"

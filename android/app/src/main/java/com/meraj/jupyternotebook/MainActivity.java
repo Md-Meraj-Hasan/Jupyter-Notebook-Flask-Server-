@@ -247,7 +247,8 @@ public class MainActivity extends Activity {
                 File[] files = dir.listFiles();
                 JSONArray result = new JSONArray();
                 if (files == null) return result.toString();
-                java.util.Arrays.sort(files, (a,b) -> {                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                java.util.Arrays.sort(files, (a,b) -> {
+                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
                     return a.getName().compareToIgnoreCase(b.getName());
                 });
                 for (File f : files) {
@@ -497,7 +498,8 @@ public class MainActivity extends Activity {
         Uri notebook = findOrCreateDirectory(treeUri, nice, "Notebook");
         Uri python = findOrCreateDirectory(treeUri, nice, "Python");
         Uri web = findOrCreateDirectory(treeUri, nice, "HTML_CSS");
-        Uri sql = findOrCreateDirectory(treeUri, nice, "SQL");        android.content.SharedPreferences.Editor edit = getSharedPreferences("nicecoding_storage", MODE_PRIVATE).edit();
+        Uri sql = findOrCreateDirectory(treeUri, nice, "SQL");
+        android.content.SharedPreferences.Editor edit = getSharedPreferences("nicecoding_storage", MODE_PRIVATE).edit();
         edit.putString("tree_uri", treeUri.toString());
         edit.putString("folder_notebook", notebook.toString());
         edit.putString("folder_python", python.toString());
@@ -747,7 +749,8 @@ public class MainActivity extends Activity {
         webView.setVisibility(View.INVISIBLE);
 
         if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
-        Thread serverThread = new Thread(() -> {            try {
+        Thread serverThread = new Thread(() -> {
+            try {
                 Python.getInstance().getModule("android_server").callAttr("start_server");
             } catch (Throwable t) {
                 handler.post(() -> status.setText("Could not start Python engine.\n" + t.getMessage()));

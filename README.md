@@ -9,7 +9,8 @@ This project packages the existing Flask + CodeMirror notebook UI into an Androi
 - Bundled CSV datasets.
 - Offline bundled numerical and data-science packages: NumPy, Pandas, SciPy, Matplotlib, Seaborn, Pillow.
 - Offline bundled ML packages: scikit-learn, joblib, threadpoolctl, statsmodels 0.14.5 (plus its dependency `patsy`).
-- Additional packages: SymPy, NetworkX, OpenPyXL, XlsxWriter, xlrd, Requests, BeautifulSoup4, python-dateutil, pytz, packaging, tqdm.
+- Additional packages: NetworkX, OpenPyXL, XlsxWriter, xlrd, Requests, BeautifulSoup4, python-dateutil, pytz, packaging, tqdm.
+- Optional symbolic algebra package SymPy is excluded from the Android bundle to reduce APK size; its `mpmath` dependency is therefore not installed.
 - Python 3.10 is selected to use current Android-compatible Chaquopy wheels, including scikit-learn.
 
 ## Build APK with GitHub Actions

@@ -24,9 +24,9 @@ jobs:
 
       - name: Install pinned Android toolchain
         run: |
-          sdkmanager "ndk;26.3.11579264" "cmake;3.22.1"
+          sdkmanager "ndk;26.3.11579264" "cmake;3.31.1"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmake/3.31.1/bin" >> "$GITHUB_PATH"
 
       - name: Checkout pinned LightGBM source
         run: |
@@ -35,6 +35,7 @@ jobs:
       - name: Configure Android ARM64 CPU-only build
         working-directory: native-src
         run: |
+          cmake --version
           cmake -S . -B build-android \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \

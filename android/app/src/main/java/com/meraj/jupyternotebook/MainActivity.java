@@ -247,8 +247,7 @@ public class MainActivity extends Activity {
                 File[] files = dir.listFiles();
                 JSONArray result = new JSONArray();
                 if (files == null) return result.toString();
-                java.util.Arrays.sort(files, (a,b) -> {
-                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                java.util.Arrays.sort(files, (a,b) -> {                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
                     return a.getName().compareToIgnoreCase(b.getName());
                 });
                 for (File f : files) {
@@ -275,7 +274,8 @@ public class MainActivity extends Activity {
                      java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
                     byte[] buffer = new byte[8192];
                     int count;
-                    while ((count = input.read(buffer)) != -1) {                        if (output.size() + count > 2 * 1024 * 1024) return null;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (output.size() + count > 2 * 1024 * 1024) return null;
                         output.write(buffer, 0, count);
                     }
                     return new String(output.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
@@ -497,8 +497,7 @@ public class MainActivity extends Activity {
             if (!local.exists()) local.mkdirs();
             Uri folder = Uri.parse(getSharedPreferences("nicecoding_storage", MODE_PRIVATE).getString("folder_" + ws, ""));
             copyTreeContents(treeUri, DocumentsContract.getDocumentId(folder), local);
-        }
-        Python.getInstance().getModule("jupyter").callAttr("set_workspace_dir", workspaceLocalDir("notebook").getAbsolutePath());
+        }        Python.getInstance().getModule("jupyter").callAttr("set_workspace_dir", workspaceLocalDir("notebook").getAbsolutePath());
     }
 
 
@@ -544,7 +543,8 @@ public class MainActivity extends Activity {
         page.addView(badge, new android.widget.LinearLayout.LayoutParams(-1, splashDp(19)));
 
         TextView title = splashText("NiceCoding", 31, Color.WHITE, true);
-        title.setLetterSpacing(-0.03f);        page.addView(title, new android.widget.LinearLayout.LayoutParams(-1, splashDp(39)));
+        title.setLetterSpacing(-0.03f);
+        page.addView(title, new android.widget.LinearLayout.LayoutParams(-1, splashDp(39)));
 
         TextView subtitle = splashText("All-in-One Offline Coding Workspace", 11, muted, false);
         page.addView(subtitle, new android.widget.LinearLayout.LayoutParams(-1, splashDp(21)));
@@ -747,8 +747,7 @@ public class MainActivity extends Activity {
         serverThread.start();
 
         Thread waitThread = new Thread(() -> {
-            for (int i = 0; i < 90; i++) {
-                if (isFinishing()) return;
+            for (int i = 0; i < 90; i++) {                if (isFinishing()) return;
                 try {
                     HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:8000/").openConnection();
                     c.setConnectTimeout(700);
@@ -793,7 +792,8 @@ public class MainActivity extends Activity {
         final Uri uri = pendingExternalFileUri;
         if (uri == null || !pageLoaded || webView == null) return;
         pendingExternalFileUri = null;
-        Thread worker = new Thread(() -> {            try {
+        Thread worker = new Thread(() -> {
+            try {
                 String name = null;
                 try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
                     if (cursor != null) {

@@ -1,0 +1,109 @@
+name: Experimental LightGBM Android ARM64 Python Wheel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-lightgbm-wheel:
+    name: Build Android ARM64 LightGBM Python wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout application repository
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager "ndk;26.3.11579264" "cmake;3.31.1"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmake/3.31.1/bin" >> "$GITHUB_PATH"
+
+      - name: Checkout LightGBM source and submodules
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules --branch v4.6.0 https://github.com/microsoft/LightGBM.git native-src
+          git -C native-src submodule status --recursive
+          test -f native-src/external/fast_double_parser/include/fast_double_parser.h || find native-src -name fast_double_parser.h -print -quit | grep -q .
+
+      - name: Configure CPU-only Android ARM64 native library
+        working-directory: native-src
+        run: |
+          cmake -S . -B build-android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DUSE_OPENMP=OFF \
+            -DUSE_MPI=OFF \
+            -DUSE_CUDA=OFF \
+            -DUSE_GPU=OFF
+
+      - name: Compile and verify Android native library
+        working-directory: native-src
+        run: |
+          set -euo pipefail
+          cmake --build build-android --config Release --parallel 2
+          LIB="$(find . -type f -name 'lib_lightgbm.so' -not -path './build-android/CMakeFiles/*' -print -quit)"
+          test -n "$LIB"
+          readelf -h "$LIB" | tee elf-header.txt
+          grep -q 'AArch64' elf-header.txt
+          readelf -d "$LIB" | tee elf-needed.txt
+          if grep -E 'libgomp|libomp|libcuda|libmpi' elf-needed.txt; then
+            echo "Unexpected optional runtime dependency detected."
+            exit 1
+          fi
+          mkdir -p ../wheel-artifact
+          cp "$LIB" ../wheel-artifact/lib_lightgbm.so
+
+      - name: Build Python wrapper wheel with Android native library
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade build hatchling wheel
+          mkdir -p native-src/python-package/lightgbm/lib
+          cp wheel-artifact/lib_lightgbm.so native-src/python-package/lightgbm/lib/lib_lightgbm.so
+          cd native-src
+          sh ./build-python.sh bdist_wheel --no-isolation
+          mkdir -p ../wheel-artifact/dist
+          cp dist/*.whl ../wheel-artifact/dist/
+          cd ../wheel-artifact/dist
+          python -m wheel tags --python-tag py3 --abi-tag none --platform-tag android_24_arm64_v8a --remove ./*.whl
+          ls -lh
+
+      - name: Verify wheel contents and Android platform tag
+        run: |
+          set -euo pipefail
+          WHEEL="$(find wheel-artifact/dist -maxdepth 1 -name '*.whl' -print -quit)"
+          test -n "$WHEEL"
+          python - "$WHEEL" <<'PY'
+          import sys, zipfile
+          wheel = sys.argv[1]
+          with zipfile.ZipFile(wheel) as z:
+              names = z.namelist()
+              native = [n for n in names if n.endswith("lightgbm/lib/lib_lightgbm.so")]
+              metadata = [n for n in names if n.endswith(".dist-info/WHEEL")]
+              assert native, "Android lib_lightgbm.so missing from wheel"
+              assert metadata, "Wheel metadata missing"
+              wheel_text = z.read(metadata[0]).decode()
+              assert "Tag: py3-none-android_24_arm64_v8a" in wheel_text, wheel_text
+              print("Wheel:", wheel)
+              print("Bundled native library:", native[0])
+              print(wheel_text)
+          PY
+          cp wheel-artifact/lib_lightgbm.so wheel-artifact/
+          sha256sum "$WHEEL" wheel-artifact/lib_lightgbm.so > wheel-artifact/SHA256SUMS.txt
+
+      - name: Upload experimental Android ARM64 Python wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightgbm-4.6.0-android-arm64-python-wheel
+          path: wheel-artifact/
+          if-no-files-found: error
+          retention-days: 14

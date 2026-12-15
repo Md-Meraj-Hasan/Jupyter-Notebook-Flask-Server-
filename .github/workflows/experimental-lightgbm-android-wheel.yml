@@ -100,7 +100,6 @@ jobs:
               print("Bundled native library:", native[0])
               print(wheel_text)
           PY
-          cp wheel-artifact/lib_lightgbm.so wheel-artifact/
           sha256sum "$WHEEL" wheel-artifact/lib_lightgbm.so > wheel-artifact/SHA256SUMS.txt
 
       - name: Upload experimental Android ARM64 Python wheel

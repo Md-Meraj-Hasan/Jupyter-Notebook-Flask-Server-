@@ -67,6 +67,14 @@ chaquopy {
             install("packaging")
             install("tqdm")
             install("colorama")
+            // Additional data-science and notebook tools (ARM64 / Python 3.10 compatible).
+            install("sympy")
+            install("ipython")
+            install("ipykernel")
+            install("lxml==5.3.0")
+            install("opencv-python-headless==4.5.1.48")
+            install("sqlalchemy")
+            install("plotly")
         }
     }
 }

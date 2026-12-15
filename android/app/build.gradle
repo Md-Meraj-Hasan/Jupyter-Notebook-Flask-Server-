@@ -70,3 +70,39 @@ chaquopy {
         }
     }
 }
+
+ 
+// Remove package test suites from the Android runtime payload.
+// They are development-only and are not needed by notebook execution,
+// Data Science, ML, plotting, SQLite, or the bundled security/network APIs.
+tasks.configureEach { task ->
+    if (task.name == "generateDebugPythonRequirementsAssets") {
+        task.doFirst {
+            def commonPackages = layout.buildDirectory
+                .dir("generated/python/requirements/debug/common")
+                .get().asFile
+
+            if (!commonPackages.isDirectory()) {
+                throw new GradleException(
+                    "Chaquopy requirements directory not found: " + commonPackages
+                )
+            }
+
+            def testFiles = fileTree(commonPackages).matching {
+                include "**/tests/**", "**/test/**"
+            }.files
+
+            long removedBytes = testFiles.sum { it.length() } ?: 0L
+            delete(testFiles)
+
+            logger.lifecycle(
+                "APK size optimization: removed ${testFiles.size()} package test files " +
+                "(${String.format('%.2f', removedBytes / 1048576.0)} MiB); " +
+                "runtime package code and data are preserved."
+            )
+        }
+        // Ensure filtering runs before each APK's requirements archive is created.
+        task.outputs.upToDateWhen { false }
+        task.outputs.cacheIf { false }
+    }
+}

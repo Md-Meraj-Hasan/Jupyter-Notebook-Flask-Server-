@@ -66,10 +66,13 @@ jobs:
       - name: Build Python wrapper wheel with Android native library
         run: |
           set -euo pipefail
-          python -m pip install --upgrade build hatchling wheel
+          python -m pip install --upgrade build scikit-build-core cmake ninja wheel
           mkdir -p native-src/python-package/lightgbm/lib
           cp wheel-artifact/lib_lightgbm.so native-src/python-package/lightgbm/lib/lib_lightgbm.so
           cd native-src
+          # The LightGBM v4.6.0 PEP 517 backend is scikit_build_core.build.
+          # Install it explicitly because --no-isolation disables backend auto-installation.
+          python -m pip show scikit-build-core
           sh ./build-python.sh bdist_wheel --no-isolation
           mkdir -p ../wheel-artifact/dist
           cp dist/*.whl ../wheel-artifact/dist/

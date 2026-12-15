@@ -247,8 +247,9 @@ public class MainActivity extends Activity {
                 File[] files = dir.listFiles();
                 JSONArray result = new JSONArray();
                 if (files == null) return result.toString();
-                java.util.Arrays.sort(files, (a,b) -> {                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;                    return a.getName().compareToIgnoreCase(b.getName());
-                });
+                java.util.Arrays.sort(files, (a,b) -> {
+                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                    return a.getName().compareToIgnoreCase(b.getName());                });
                 for (File f : files) {
                     if (f.isHidden()) continue;
                     JSONObject item = new JSONObject();
@@ -497,8 +498,7 @@ public class MainActivity extends Activity {
         Uri python = findOrCreateDirectory(treeUri, nice, "Python");
         Uri web = findOrCreateDirectory(treeUri, nice, "HTML_CSS");
         Uri sql = findOrCreateDirectory(treeUri, nice, "SQL");
-        android.content.SharedPreferences.Editor edit = getSharedPreferences("nicecoding_storage", MODE_PRIVATE).edit();
-        edit.putString("tree_uri", treeUri.toString());
+        android.content.SharedPreferences.Editor edit = getSharedPreferences("nicecoding_storage", MODE_PRIVATE).edit();        edit.putString("tree_uri", treeUri.toString());
         edit.putString("folder_notebook", notebook.toString());
         edit.putString("folder_python", python.toString());
         edit.putString("folder_web", web.toString());
@@ -509,7 +509,9 @@ public class MainActivity extends Activity {
             if (!local.exists()) local.mkdirs();
             Uri folder = Uri.parse(getSharedPreferences("nicecoding_storage", MODE_PRIVATE).getString("folder_" + ws, ""));
             copyTreeContents(treeUri, DocumentsContract.getDocumentId(folder), local);
-        }        Python.getInstance().getModule("jupyter").callAttr("set_workspace_dir", workspaceLocalDir("notebook").getAbsolutePath());    }
+        }
+        Python.getInstance().getModule("jupyter").callAttr("set_workspace_dir", workspaceLocalDir("notebook").getAbsolutePath());
+    }
 
 
     // UI-only startup splash. Python/Flask startup code below is intentionally unchanged.
@@ -747,8 +749,7 @@ public class MainActivity extends Activity {
         if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
         Thread serverThread = new Thread(() -> {
             try {
-                Python.getInstance().getModule("android_server").callAttr("start_server");
-            } catch (Throwable t) {
+                Python.getInstance().getModule("android_server").callAttr("start_server");            } catch (Throwable t) {
                 handler.post(() -> status.setText("Could not start Python engine.\n" + t.getMessage()));
             }
         }, "offline-python-server");
@@ -756,7 +757,9 @@ public class MainActivity extends Activity {
         serverThread.start();
 
         Thread waitThread = new Thread(() -> {
-            for (int i = 0; i < 90; i++) {                if (isFinishing()) return;                try {
+            for (int i = 0; i < 90; i++) {
+                if (isFinishing()) return;
+                try {
                     HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:8000/").openConnection();
                     c.setConnectTimeout(700);
                     c.setReadTimeout(700);

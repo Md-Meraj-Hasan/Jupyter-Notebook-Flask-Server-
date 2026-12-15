@@ -30,7 +30,11 @@ jobs:
 
       - name: Checkout pinned LightGBM source
         run: |
-          git clone --depth 1 --branch v4.6.0 https://github.com/microsoft/LightGBM.git native-src
+          # LightGBM keeps fast_double_parser and other third-party headers in git submodules.
+          # Initialize them during clone so the Android C++ build has every required header.
+          git clone --depth 1 --recurse-submodules --shallow-submodules --branch v4.6.0 https://github.com/microsoft/LightGBM.git native-src
+          git -C native-src submodule status --recursive
+          test -f native-src/external/fast_double_parser/include/fast_double_parser.h || find native-src -name fast_double_parser.h -print -quit | grep -q .
 
       - name: Configure Android ARM64 CPU-only build
         working-directory: native-src

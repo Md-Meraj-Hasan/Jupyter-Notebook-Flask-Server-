@@ -85,9 +85,14 @@ jobs:
 
           apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
           required = {
-              "lightgbm/basic.py": False,
+              "lightgbm Python module (source or bytecode)": False,
               "lightgbm/lib/lib_lightgbm.so": False,
           }
+          source_candidates = (
+              "lightgbm/basic.py",
+              "lightgbm/basic.pyc",
+              "lightgbm/basic.cpython-310.pyc",
+          )
           visited = set()
 
           def scan_zip(data, label, depth=0):
@@ -97,10 +102,12 @@ jobs:
                   with ZipFile(BytesIO(data)) as archive:
                       for name in archive.namelist():
                           normalized = name.lstrip("/")
-                          for target in required:
-                              if normalized.endswith(target):
-                                  required[target] = True
-                                  print(f"[FOUND] {target} in {label}!{name}")
+                          if any(normalized.endswith(candidate) for candidate in source_candidates):
+                              required["lightgbm Python module (source or bytecode)"] = True
+                              print(f"[FOUND] LightGBM Python module in {label}!{name}")
+                          if normalized.endswith("lightgbm/lib/lib_lightgbm.so"):
+                              required["lightgbm/lib/lib_lightgbm.so"] = True
+                              print(f"[FOUND] lightgbm/lib/lib_lightgbm.so in {label}!{name}")
                           if name.lower().endswith((".zip", ".imy", ".whl", ".jar")):
                               try:
                                   nested = archive.read(name)
@@ -121,8 +128,8 @@ jobs:
                   for name in archive.namelist():
                       if "chaquopy" in name.lower() or "python" in name.lower() or "lightgbm" in name.lower():
                           print(name)
-              raise SystemExit("LightGBM Python source or native library is missing from packaged APK assets.")
-          print("[PASS] LightGBM Python source and bundled native library are present in the APK.")
+              raise SystemExit("LightGBM Python module (source/bytecode) or native library is missing from packaged APK assets.")
+          print("[PASS] LightGBM Python module and bundled native library are present in the APK.")
           PY
 
       - name: Upload experimental LightGBM-enabled APK

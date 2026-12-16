@@ -1,9 +1,9 @@
-name: Build NiceCoding APK
+name: Build NiceCoding APK with all approved packages
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
 
 permissions:
   contents: read
@@ -13,11 +13,114 @@ env:
 
 jobs:
   build:
+    name: Build ARM64 LightGBM wheel and one APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
-      - name: Checkout repository
+      - name: Checkout main
         uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager "ndk;26.3.11579264" "cmake;3.31.1"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmake/3.31.1/bin" >> "$GITHUB_PATH"
+
+      - name: Checkout pinned LightGBM source and submodules
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules --branch v4.6.0 https://github.com/microsoft/LightGBM.git native-src
+          git -C native-src submodule status --recursive
+          test -f native-src/external/fast_double_parser/include/fast_double_parser.h || find native-src -name fast_double_parser.h -print -quit | grep -q .
+
+      - name: Configure CPU-only Android ARM64 LightGBM
+        working-directory: native-src
+        run: |
+          cmake -S . -B build-android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DUSE_OPENMP=OFF \
+            -DUSE_MPI=OFF \
+            -DUSE_CUDA=OFF \
+            -DUSE_GPU=OFF
+
+      - name: Compile and verify ARM64 native library
+        working-directory: native-src
+        run: |
+          set -euo pipefail
+          cmake --build build-android --config Release --parallel 2
+          LIB="$(find . -type f -name 'lib_lightgbm.so' -not -path './build-android/CMakeFiles/*' -print -quit)"
+          test -n "$LIB"
+          readelf -h "$LIB" | tee elf-header.txt
+          grep -q 'AArch64' elf-header.txt
+          readelf -d "$LIB" | tee elf-needed.txt
+          if grep -E 'libgomp|libomp|libcuda|libmpi' elf-needed.txt; then
+            echo "Unexpected optional runtime dependency detected."
+            exit 1
+          fi
+          mkdir -p ../wheel-artifact
+          cp "$LIB" ../wheel-artifact/lib_lightgbm.so
+
+      - name: Build LightGBM Python wheel
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade build scikit-build-core cmake ninja wheel
+          mkdir -p native-src/python-package/lightgbm/lib
+          cp wheel-artifact/lib_lightgbm.so native-src/python-package/lightgbm/lib/lib_lightgbm.so
+          cd native-src
+          python -m pip show scikit-build-core
+          sh ./build-python.sh bdist_wheel --no-isolation
+          mkdir -p ../wheel-artifact/dist
+          cp dist/*.whl ../wheel-artifact/dist/
+          cd ../wheel-artifact/dist
+          python -m wheel tags --python-tag py3 --abi-tag none --platform-tag android_24_arm64_v8a --remove ./*.whl
+
+      - name: Replace host library and validate Android wheel
+        run: |
+          set -euo pipefail
+          WHEEL="$(find wheel-artifact/dist -maxdepth 1 -name '*.whl' -print -quit)"
+          test -n "$WHEEL"
+          python - "$WHEEL" wheel-artifact/lib_lightgbm.so <<'PY'
+          import os, sys, tempfile, zipfile
+          wheel_path, native_path = sys.argv[1:3]
+          target = "lightgbm/lib/lib_lightgbm.so"
+          fd, temp_path = tempfile.mkstemp(suffix=".whl", dir=os.path.dirname(wheel_path))
+          os.close(fd)
+          replaced = False
+          try:
+              with zipfile.ZipFile(wheel_path) as src, zipfile.ZipFile(temp_path, "w") as dst:
+                  for item in src.infolist():
+                      data = src.read(item.filename)
+                      if item.filename == target:
+                          data = open(native_path, "rb").read()
+                          replaced = True
+                      dst.writestr(item, data)
+              if not replaced:
+                  raise SystemExit("Expected LightGBM native library entry missing")
+              os.replace(temp_path, wheel_path)
+          finally:
+              if os.path.exists(temp_path):
+                  os.unlink(temp_path)
+          with zipfile.ZipFile(wheel_path) as z:
+              assert target in z.namelist()
+              meta = next(n for n in z.namelist() if n.endswith(".dist-info/WHEEL"))
+              assert "Tag: py3-none-android_24_arm64_v8a" in z.read(meta).decode()
+              open("/tmp/lightgbm-arm64.so", "wb").write(z.read(target))
+          PY
+          readelf -h /tmp/lightgbm-arm64.so | tee wheel-elf-header.txt
+          grep -q 'AArch64' wheel-elf-header.txt
+          mkdir -p android/app/wheels
+          cp "$WHEEL" android/app/wheels/lightgbm-4.6.0-py3-none-android_24_arm64_v8a.whl
+          unzip -t android/app/wheels/lightgbm-4.6.0-py3-none-android_24_arm64_v8a.whl
 
       - name: Set up Java 17
         uses: actions/setup-java@v6
@@ -29,7 +132,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.10'
-          # No root requirements.txt exists: Chaquopy installs Python packages from app/build.gradle.
 
       - name: Verify Python version
         run: |
@@ -46,10 +148,50 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK artifact
+      - name: Verify LightGBM Python module and native library in APK
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          python - <<'PY'
+          from io import BytesIO
+          from zipfile import ZipFile, BadZipFile
+          from pathlib import Path
+          found_module = False
+          found_native = False
+          seen = set()
+          def scan(data, label, depth=0):
+              global found_module, found_native
+              if depth > 5:
+                  return
+              try:
+                  with ZipFile(BytesIO(data)) as z:
+                      for name in z.namelist():
+                          n = name.lstrip("/")
+                          if n.endswith(("lightgbm/basic.py", "lightgbm/basic.pyc", "lightgbm/basic.cpython-310.pyc")):
+                              found_module = True
+                              print("[FOUND] Python module", label, name)
+                          if n.endswith("lightgbm/lib/lib_lightgbm.so"):
+                              found_native = True
+                              print("[FOUND] ARM64 native library", label, name)
+                          if name.lower().endswith((".zip", ".imy", ".whl", ".jar")) and (label, name) not in seen:
+                              seen.add((label, name))
+                              try:
+                                  scan(z.read(name), label + "!" + name, depth + 1)
+                              except Exception:
+                                  pass
+              except (BadZipFile, OSError):
+                  pass
+          scan(Path("android/app/build/outputs/apk/debug/app-debug.apk").read_bytes(), "APK")
+          if not (found_module and found_native):
+              raise SystemExit(f"LightGBM APK verification failed: module={found_module}, native={found_native}")
+          print("[PASS] APK contains LightGBM Python module and native library.")
+          PY
+
+      - name: Upload final APK artifact
         uses: actions/upload-artifact@v6
         with:
-          name: nicecoding-v1.0.2-debug-apk
+          name: nicecoding-v1.0.3-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

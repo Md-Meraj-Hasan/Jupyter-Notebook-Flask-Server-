@@ -29,6 +29,8 @@ chaquopy {
         buildPython("python")
 
         pip {
+            options("--find-links", file("$projectDir/wheels").absolutePath)
+            install("lightgbm==4.6.0")
             options("--timeout", "120", "--retries", "10")
 
             install("flask")

@@ -94,8 +94,10 @@ jobs:
               "lightgbm/basic.cpython-310.pyc",
           )
           visited = set()
+          native_library_bytes = None
 
           def scan_zip(data, label, depth=0):
+              global native_library_bytes
               if depth > 5:
                   return
               try:
@@ -107,6 +109,7 @@ jobs:
                               print(f"[FOUND] LightGBM Python module in {label}!{name}")
                           if normalized.endswith("lightgbm/lib/lib_lightgbm.so"):
                               required["lightgbm/lib/lib_lightgbm.so"] = True
+                              native_library_bytes = archive.read(name)
                               print(f"[FOUND] lightgbm/lib/lib_lightgbm.so in {label}!{name}")
                           if name.lower().endswith((".zip", ".imy", ".whl", ".jar")):
                               try:
@@ -130,7 +133,14 @@ jobs:
                           print(name)
               raise SystemExit("LightGBM Python module (source/bytecode) or native library is missing from packaged APK assets.")
           print("[PASS] LightGBM Python module and bundled native library are present in the APK.")
+          if native_library_bytes is None:
+              raise SystemExit("Could not extract bundled LightGBM native library for architecture verification.")
+          Path("/tmp/apk-lightgbm-native.so").write_bytes(native_library_bytes)
           PY
+          file /tmp/apk-lightgbm-native.so
+          readelf -h /tmp/apk-lightgbm-native.so | tee apk-lightgbm-elf-header.txt
+          grep -q 'AArch64' apk-lightgbm-elf-header.txt
+          echo "[PASS] APK contains an AArch64 LightGBM native library."
 
       - name: Upload experimental LightGBM-enabled APK
         uses: actions/upload-artifact@v6

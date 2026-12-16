@@ -80,6 +80,58 @@ jobs:
           python -m wheel tags --python-tag py3 --abi-tag none --platform-tag android_24_arm64_v8a --remove ./*.whl
           ls -lh
 
+      - name: Replace host native library with verified Android ARM64 library
+        run: |
+          set -euo pipefail
+          WHEEL="$(find wheel-artifact/dist -maxdepth 1 -name '*.whl' -print -quit)"
+          test -n "$WHEEL"
+          test -s wheel-artifact/lib_lightgbm.so
+          python - "$WHEEL" wheel-artifact/lib_lightgbm.so <<'PY'
+          import os
+          import sys
+          import tempfile
+          import zipfile
+
+          wheel_path, arm64_library = sys.argv[1:3]
+          target = "lightgbm/lib/lib_lightgbm.so"
+          fd, temp_path = tempfile.mkstemp(suffix=".whl", dir=os.path.dirname(wheel_path))
+          os.close(fd)
+          replaced = False
+          try:
+              with zipfile.ZipFile(wheel_path, "r") as source, zipfile.ZipFile(temp_path, "w") as output:
+                  for item in source.infolist():
+                      data = source.read(item.filename)
+                      if item.filename == target:
+                          with open(arm64_library, "rb") as native:
+                              data = native.read()
+                          replaced = True
+                      output.writestr(item, data)
+              if not replaced:
+                  raise SystemExit(f"Expected native library entry not found: {target}")
+              os.replace(temp_path, wheel_path)
+          finally:
+              if os.path.exists(temp_path):
+                  os.unlink(temp_path)
+          print(f"[PASS] Replaced {target} with the separately verified Android ARM64 build.")
+          PY
+          python - "$WHEEL" <<'PY'
+          import sys
+          import zipfile
+          wheel = sys.argv[1]
+          target = "lightgbm/lib/lib_lightgbm.so"
+          with zipfile.ZipFile(wheel) as archive:
+              names = archive.namelist()
+              assert target in names, f"Missing {target}"
+              with open("/tmp/lightgbm-wheel-native.so", "wb") as output:
+                  output.write(archive.read(target))
+          print("[PASS] Extracted final wheel native library for ELF verification.")
+          PY
+          file /tmp/lightgbm-wheel-native.so
+          readelf -h /tmp/lightgbm-wheel-native.so | tee wheel-native-elf-header.txt
+          grep -q 'AArch64' wheel-native-elf-header.txt
+          echo "[PASS] Final wheel contains an AArch64 native library."
+
+
       - name: Verify wheel contents and Android platform tag
         run: |
           set -euo pipefail

@@ -1,0 +1,92 @@
+name: Experimental LightGBM Android APK Smoke Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Download verified LightGBM wheel artifact
+        uses: actions/download-artifact@v6
+        with:
+          name: lightgbm-4.6.0-android-arm64-python-wheel
+          path: android/app/wheels
+          repository: Md-Meraj-Hasan/Jupyter-Notebook-Flask-Server-
+          run-id: 49567348793
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Stage wheel directly in local wheel directory
+        run: |
+          set -euo pipefail
+          find android/app/wheels -maxdepth 3 -type f -print
+          test -f android/app/wheels/dist/lightgbm-4.6.0-py3-none-android_24_arm64_v8a.whl
+          mv android/app/wheels/dist/lightgbm-4.6.0-py3-none-android_24_arm64_v8a.whl android/app/wheels/
+          rmdir android/app/wheels/dist
+          sha256sum android/app/wheels/lightgbm-4.6.0-py3-none-android_24_arm64_v8a.whl
+          unzip -t android/app/wheels/lightgbm-4.6.0-py3-none-android_24_arm64_v8a.whl
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python 3.10 for Chaquopy
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+
+      - name: Enable local LightGBM wheel for this experimental build only
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          needle = '        pip {\n            options("--timeout", "120", "--retries", "10")'
+          replacement = '        pip {\n            options("--find-links", file("$projectDir/wheels").absolutePath)\n            install("lightgbm==4.6.0")\n            options("--timeout", "120", "--retries", "10")'
+          if needle not in s:
+              raise SystemExit("Could not find expected Chaquopy pip block; refusing to modify build configuration.")
+          p.write_text(s.replace(needle, replacement, 1))
+          PY
+          grep -n -A4 'pip {' android/app/build.gradle
+
+      - name: Build experimental debug APK
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+
+      - name: Verify LightGBM package was bundled into APK
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" > apk-contents.txt
+          grep -E 'lightgbm/basic.py|lib_lightgbm.so' apk-contents.txt
+          grep -q 'lightgbm/basic.py' apk-contents.txt
+          grep -q 'lib_lightgbm.so' apk-contents.txt
+
+      - name: Upload experimental LightGBM-enabled APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: nicecoding-lightgbm-experimental-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

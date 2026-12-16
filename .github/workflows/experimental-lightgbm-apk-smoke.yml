@@ -78,10 +78,52 @@ jobs:
           set -euo pipefail
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          unzip -l "$APK" > apk-contents.txt
-          grep -E 'lightgbm/basic.py|lib_lightgbm.so' apk-contents.txt
-          grep -q 'lightgbm/basic.py' apk-contents.txt
-          grep -q 'lib_lightgbm.so' apk-contents.txt
+          python - <<'PY'
+          from io import BytesIO
+          from zipfile import ZipFile, BadZipFile
+          from pathlib import Path
+
+          apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+          required = {
+              "lightgbm/basic.py": False,
+              "lightgbm/lib/lib_lightgbm.so": False,
+          }
+          visited = set()
+
+          def scan_zip(data, label, depth=0):
+              if depth > 5:
+                  return
+              try:
+                  with ZipFile(BytesIO(data)) as archive:
+                      for name in archive.namelist():
+                          normalized = name.lstrip("/")
+                          for target in required:
+                              if normalized.endswith(target):
+                                  required[target] = True
+                                  print(f"[FOUND] {target} in {label}!{name}")
+                          if name.lower().endswith((".zip", ".imy", ".whl", ".jar")):
+                              try:
+                                  nested = archive.read(name)
+                              except Exception:
+                                  continue
+                              marker = (label, name)
+                              if marker not in visited:
+                                  visited.add(marker)
+                                  scan_zip(nested, f"{label}!{name}", depth + 1)
+              except (BadZipFile, OSError):
+                  return
+
+          scan_zip(apk.read_bytes(), str(apk))
+          print("[APK CONTENT CHECK]", required)
+          if not all(required.values()):
+              print("[DEBUG] APK top-level entries:")
+              with ZipFile(apk) as archive:
+                  for name in archive.namelist():
+                      if "chaquopy" in name.lower() or "python" in name.lower() or "lightgbm" in name.lower():
+                          print(name)
+              raise SystemExit("LightGBM Python source or native library is missing from packaged APK assets.")
+          print("[PASS] LightGBM Python source and bundled native library are present in the APK.")
+          PY
 
       - name: Upload experimental LightGBM-enabled APK
         uses: actions/upload-artifact@v6

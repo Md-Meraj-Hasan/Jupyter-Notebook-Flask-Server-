@@ -1,0 +1,161 @@
+name: Experimental Numba Android ARM64 LLVM and llvmlite
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-llvm-llvmlite:
+    name: Cross-compile LLVM 22 and llvmlite for Android ARM64
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      LLVM_VERSION: 22.1.0
+      LLVM_SHA256: 25d2e2adc4356d758405dd885fcfd6447bce82a90eb78b6b87ce0934bd077173
+      LLVMLITE_VERSION: 0.50.0
+      ANDROID_API: 24
+      ANDROID_ABI: arm64-v8a
+    steps:
+      - name: Checkout NiceCoding repository
+        uses: actions/checkout@v4
+
+      - name: Install Android NDK and build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ninja-build patchelf
+          sdkmanager "ndk;26.3.11579264" "cmake;3.31.1"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmake/3.31.1/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      - name: Download and verify pinned LLVM source
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 5 \
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/llvm-project-${LLVM_VERSION}.src.tar.xz" \
+            -o llvm-project.tar.xz
+          echo "${LLVM_SHA256}  llvm-project.tar.xz" | sha256sum -c -
+          mkdir llvm-src
+          tar -xf llvm-project.tar.xz --strip-components=1 -C llvm-src
+          test -f llvm-src/llvm/CMakeLists.txt
+
+      - name: Apply llvmlite LLVM 22 AArch64 patch
+        run: |
+          set -euo pipefail
+          curl -L --fail \
+            "https://raw.githubusercontent.com/numba/llvmlite/v${LLVMLITE_VERSION}/conda-recipes/llvm22-aarch64-oryon-sched-model.patch" \
+            -o llvm22-aarch64-oryon-sched-model.patch
+          patch --directory=llvm-src -p1 < llvm22-aarch64-oryon-sched-model.patch
+
+      - name: Build native LLVM TableGen host tool
+        run: |
+          set -euo pipefail
+          cmake -S llvm-src/llvm -B llvm-host-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_TARGETS_TO_BUILD=Native \
+            -DLLVM_INCLUDE_TESTS=OFF \
+            -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF \
+            -DLLVM_INCLUDE_DOCS=OFF \
+            -DLLVM_BUILD_TOOLS=ON \
+            -DLLVM_BUILD_UTILS=OFF \
+            -DLLVM_ENABLE_PROJECTS=
+          cmake --build llvm-host-build --target llvm-tblgen --parallel 2
+          test -x llvm-host-build/bin/llvm-tblgen
+          llvm-host-build/bin/llvm-tblgen --version
+
+      - name: Cross-compile static LLVM for Android arm64-v8a
+        run: |
+          set -euo pipefail
+          TOOLCHAIN="$ANDROID_NDK/build/cmake/android.toolchain.cmake"
+          PREFIX="$GITHUB_WORKSPACE/llvm-android-install"
+          cmake -S llvm-src/llvm -B llvm-android-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+            -DANDROID_ABI="$ANDROID_ABI" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DLLVM_TABLEGEN="$GITHUB_WORKSPACE/llvm-host-build/bin/llvm-tblgen" \
+            -DLLVM_NATIVE_TOOL_DIR="$GITHUB_WORKSPACE/llvm-host-build/bin" \
+            -DLLVM_HOST_TRIPLE=aarch64-linux-android \
+            -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-linux-android \
+            -DLLVM_TARGETS_TO_BUILD=AArch64 \
+            -DLLVM_ENABLE_PROJECTS= \
+            -DLLVM_ENABLE_PIC=ON \
+            -DLLVM_ENABLE_RTTI=OFF \
+            -DLLVM_ENABLE_ASSERTIONS=OFF \
+            -DLLVM_ENABLE_TERMINFO=OFF \
+            -DLLVM_ENABLE_LIBEDIT=OFF \
+            -DLLVM_ENABLE_LIBXML2=OFF \
+            -DLLVM_ENABLE_ZLIB=OFF \
+            -DLLVM_ENABLE_ZSTD=OFF \
+            -DLLVM_ENABLE_FFI=OFF \
+            -DLLVM_INCLUDE_TESTS=OFF \
+            -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF \
+            -DLLVM_INCLUDE_DOCS=OFF \
+            -DLLVM_INCLUDE_UTILS=OFF \
+            -DLLVM_BUILD_TOOLS=OFF \
+            -DLLVM_BUILD_UTILS=OFF \
+            -DLLVM_BUILD_LLVM_DYLIB=OFF \
+            -DLLVM_LINK_LLVM_DYLIB=OFF
+          cmake --build llvm-android-build --parallel 2
+          cmake --install llvm-android-build
+          test -f "$PREFIX/lib/cmake/llvm/LLVMConfig.cmake"
+          test -f "$PREFIX/lib/libLLVMCore.a"
+          echo "LLVM_ANDROID_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+
+      - name: Build llvmlite 0.50.0 Android shared binding
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "v${LLVMLITE_VERSION}" https://github.com/numba/llvmlite.git llvmlite-src
+          export LLVM_DIR="$LLVM_ANDROID_PREFIX/lib/cmake/llvm"
+          export CMAKE_PREFIX_PATH="$LLVM_ANDROID_PREFIX"
+          export LLVMLITE_PACKAGE_FORMAT=wheel
+          export LLVMLITE_LTO=OFF
+          export LLVMLITE_USE_RTTI=OFF
+          cmake -S llvmlite-src/ffi -B llvmlite-ffi-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$ANDROID_ABI" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$LLVM_ANDROID_PREFIX" \
+            -DLLVM_DIR="$LLVM_DIR" \
+            -DLLVMLITE_PACKAGE_FORMAT=wheel \
+            -DLLVMLITE_LTO=OFF \
+            -DLLVMLITE_USE_RTTI=OFF
+          cmake --build llvmlite-ffi-build --parallel 2
+          mkdir -p numba-android-artifact
+          cp llvmlite-ffi-build/libllvmlite.so numba-android-artifact/
+          cp -R "$LLVM_ANDROID_PREFIX/lib" numba-android-artifact/llvm-libraries
+          cp -R "$LLVM_ANDROID_PREFIX/include" numba-android-artifact/llvm-headers
+
+      - name: Verify Android ELF architecture and runtime dependencies
+        run: |
+          set -euo pipefail
+          LIB=numba-android-artifact/libllvmlite.so
+          test -s "$LIB"
+          file "$LIB"
+          readelf -h "$LIB" | tee numba-android-artifact/elf-header.txt
+          grep -q AArch64 numba-android-artifact/elf-header.txt
+          readelf -d "$LIB" | tee numba-android-artifact/elf-needed.txt
+          if grep -E 'libLLVM|libstdc\+\+|libgomp|libomp' numba-android-artifact/elf-needed.txt; then
+            echo "Unexpected LLVM or host runtime shared dependency detected."
+            exit 1
+          fi
+          echo "PASS: llvmlite binding is an Android AArch64 ELF."
+          sha256sum "$LIB" > numba-android-artifact/SHA256SUMS.txt
+
+      - name: Upload experimental LLVM and llvmlite ARM64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: llvmlite-0.50.0-llvm-22.1.0-android-arm64-experimental
+          path: numba-android-artifact/
+          if-no-files-found: error
+          retention-days: 14

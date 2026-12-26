@@ -294,6 +294,24 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Keeps Android system bars synchronized with the WebView's light/night theme. */
+    public final class AndroidSystemUi {
+        @JavascriptInterface
+        public void setNightMode(boolean nightMode) {
+            handler.post(() -> {
+                int barColor = nightMode ? Color.rgb(30, 30, 30) : Color.WHITE;
+                getWindow().setStatusBarColor(barColor);
+                getWindow().setNavigationBarColor(barColor);
+                int flags = nightMode ? 0
+                        : (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                getWindow().getDecorView().setSystemUiVisibility(flags);
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    getWindow().setNavigationBarContrastEnforced(false);
+                }
+            });
+        }
+    }
+
     private String safeWorkspace(String value) {
         if ("python".equals(value)) return "python";
         if ("web".equals(value)) return "web";
@@ -614,6 +632,7 @@ public class MainActivity extends Activity {
         webView.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
         webView.clearCache(true);
         webView.addJavascriptInterface(new AndroidDownloads(), "AndroidDownloads");
+        webView.addJavascriptInterface(new AndroidSystemUi(), "AndroidSystemUi");
         webView.addJavascriptInterface(new AndroidSystemUi(), "AndroidSystemUi");
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setWebChromeClient(new WebChromeClient() {

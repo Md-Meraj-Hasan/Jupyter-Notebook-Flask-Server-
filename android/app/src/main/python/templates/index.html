@@ -702,12 +702,19 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
         else if (dir === 'right') lastFocusedEditor.execCommand("goCharRight");
     }
 
+    function syncAndroidSystemBars() {
+        if (window.AndroidSystemUi && typeof AndroidSystemUi.setNightMode === 'function') {
+            AndroidSystemUi.setNightMode(document.body.classList.contains('night-mode'));
+        }
+    }
+
     function toggleTheme() {
         document.body.classList.toggle('night-mode');
         const isNight = document.body.classList.contains('night-mode');
         Object.values(editors).forEach(ed => ed.setOption("theme", isNight ? "material-darker" : "neo"));
         if (scriptEditor) scriptEditor.setOption("theme", isNight ? "material-darker" : "neo");
         localStorage.setItem('theme', isNight ? 'night' : 'light');
+        syncAndroidSystemBars();
     }
 
     function toggleOutput(id) {
@@ -1254,6 +1261,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
 
     window.onload = () => {
         if (localStorage.getItem('theme') === 'night') document.body.classList.add('night-mode');
+        syncAndroidSystemBars();
         addNewCell();
     }
 </script>

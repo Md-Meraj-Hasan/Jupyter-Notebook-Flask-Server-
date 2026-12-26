@@ -94,7 +94,8 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
             --menu-text: #d4d4d4;
             --terminal-bg: #1e1e1e; --terminal-text: #d4d4d4; --terminal-toolbar: #2d2d2d; --terminal-border: #3c3c3c; --terminal-muted: #b0b0b0; --terminal-accent: #8bc34a;
         }
-        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg-body); color: var(--text-main); transition: 0.2s; min-height: 100vh; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        html { min-height: 100%; height: 100%; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg-body); color: var(--text-main); transition: 0.2s; min-height: 100%; min-height: 100dvh; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
         
         .menu-bar { background: var(--toolbar-bg); padding: 3px 8px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; position: fixed; top: 0; left: 0; right: 0; z-index: 10000; box-sizing: border-box; min-height: 48px; }
         body { padding-top: 48px; }
@@ -111,15 +112,15 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
         .mode-switch { margin-left: auto; border: 1px solid transparent; border-radius: 0; background: transparent; color: var(--menu-text); padding: 5px 7px; min-height: 0; box-sizing: border-box; font-size: 12px; line-height: 1.2; font-weight: 400; cursor: pointer; white-space: nowrap; box-shadow: none; }
         .mode-switch:hover, .mode-switch:focus { background: transparent; border-color: transparent; box-shadow: none; outline: none; }
         .mode-switch:active { background: transparent; filter:none; }
-        #coding-page { display:none; width:100%; min-height:calc(100vh - 48px); margin:0; padding:0 0 calc(24px + env(safe-area-inset-bottom)); box-sizing:border-box; overflow:visible; }
+        #coding-page { display:none; width:100%; min-height:calc(100dvh - 48px); margin:0; padding:0 0 calc(24px + env(safe-area-inset-bottom)); box-sizing:border-box; overflow:visible; }
         #top-run-btn { display:none; width:76px; height:30px; min-width:76px; box-sizing:border-box; align-items:center; justify-content:center; border:1px solid var(--border-color); border-radius:3px; padding:0 10px; background:var(--cell-bg); color:var(--run-color); font-weight:700; font-size:14px; line-height:1; cursor:pointer; box-shadow:none; }
         /* Output actions use the same quiet, compact, unhighlighted controls as the main toolbar. */
         .icon-btn { width:auto; height:26px; min-width:26px; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; padding:4px 7px !important; border:1px solid transparent !important; border-radius:0 !important; background:transparent !important; color:var(--menu-text) !important; font-size:13px !important; font-weight:400 !important; box-shadow:none !important; }
         .icon-btn.clear, .icon-btn.stop { color:var(--menu-text) !important; }
         #script-editor, #web-editor { padding:0; }
-        #script-editor .CodeMirror, #web-editor .CodeMirror { min-height:calc(100vh - 205px); height:auto !important; border:0; font-size:15px; overflow:visible; }
-        #script-editor .CodeMirror-scroll, #web-editor .CodeMirror-scroll { overflow-x:auto !important; overflow-y:hidden !important; min-height:calc(100vh - 205px); }
-        #notebook { overflow:visible; min-height:calc(100vh - 60px); }
+        #script-editor .CodeMirror, #web-editor .CodeMirror { min-height:calc(100dvh - 205px); height:auto !important; border:0; font-size:15px; overflow:visible; }
+        #script-editor .CodeMirror-scroll, #web-editor .CodeMirror-scroll { overflow-x:auto !important; overflow-y:hidden !important; min-height:calc(100dvh - 205px); }
+        #notebook { overflow:visible; min-height:calc(100dvh - 60px); }
         .output-container { max-height:none; overflow-x:auto; overflow-y:visible; }
         .web-preview-frame { overflow:auto; -webkit-overflow-scrolling:touch; }
         /* Compact workspace tabs, matching the original notebook toolbar controls. */

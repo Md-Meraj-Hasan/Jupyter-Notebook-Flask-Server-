@@ -458,21 +458,14 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
             return;
         }
 
-        // Android WebView may resize visualViewport, window.innerHeight, or neither
-        // depending on its soft-input mode. Require an editor focus, then detect
-        // keyboard visibility using whichever viewport signal the WebView exposes.
-        const editorFocused = !!(lastFocusedEditor &&
-            (typeof lastFocusedEditor.hasFocus !== 'function' || lastFocusedEditor.hasFocus()));
+        // Show the symbols strip whenever an editor has focus. Some Android
+        // WebViews use adjustNothing and do not report keyboard height reliably;
+        // gating visibility on viewport shrink therefore hides the toolbar entirely.
+        const editorFocused = !!lastFocusedEditor;
         const viewport = window.visualViewport || null;
         const visualHeight = viewport ? viewport.height : window.innerHeight;
-        const layoutHeight = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
-        const keyboardOpen = editorFocused && (
-            visualHeight < initialHeight * 0.90 ||
-            layoutHeight < initialHeight * 0.90 ||
-            (viewport && (window.innerHeight - viewport.height) > 100)
-        );
 
-        if (!keyboardOpen) {
+        if (!editorFocused) {
             toolbar.style.display = 'none';
             toolbar.style.top = '';
             fab.style.top = 'auto';
@@ -561,7 +554,13 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
             theme: document.body.classList.contains('night-mode') ? "material-darker" : "neo",
             lineNumbers: true, indentUnit: 4, matchBrackets: true, viewportMargin: Infinity
         });
-        editor.on("focus", () => { lastFocusedEditor = editor; syncToolbar(); });
+        editor.on("focus", () => { lastFocusedEditor = editor; scheduleToolbarSync(); });
+        editor.on("blur", () => setTimeout(() => {
+            if (!document.activeElement || !document.activeElement.closest('.CodeMirror')) {
+                lastFocusedEditor = null;
+                syncToolbar();
+            }
+        }, 120));
         editors[id] = editor;
     }
 
@@ -1007,7 +1006,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
                 mode: "text/html", theme: document.body.classList.contains("night-mode") ? "material-darker" : "neo",
                 lineNumbers: true, indentUnit: 2, matchBrackets: true, viewportMargin: Infinity
             });
-            webEditor.on('focus', () => { lastFocusedEditor = webEditor; syncToolbar(); });
+            webEditor.on('focus', () => { lastFocusedEditor = webEditor; scheduleToolbarSync(); });
             webEditor.on('mousedown', () => { lastFocusedEditor = webEditor; });
             webEditor.on('keyup', () => { lastFocusedEditor = webEditor; });
         }
@@ -1120,7 +1119,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
                 lineNumbers:true, indentUnit:4, matchBrackets:true, viewportMargin:Infinity
             });
             scriptEditor.setSize('100%', 'auto');
-            scriptEditor.on('focus', () => { lastFocusedEditor = scriptEditor; syncToolbar(); });
+            scriptEditor.on('focus', () => { lastFocusedEditor = scriptEditor; scheduleToolbarSync(); });
             scriptEditor.on('mousedown', () => { lastFocusedEditor = scriptEditor; });
             scriptEditor.on('keyup', () => { lastFocusedEditor = scriptEditor; });
         }
@@ -1130,7 +1129,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
                     mode:'text/html', theme:document.body.classList.contains('night-mode') ? 'material-darker' : 'neo',
                     lineNumbers:true, indentUnit:2, matchBrackets:true, viewportMargin:Infinity
                 });
-                webEditor.on('focus', () => { lastFocusedEditor = webEditor; syncToolbar(); });
+                webEditor.on('focus', () => { lastFocusedEditor = webEditor; scheduleToolbarSync(); });
                 webEditor.on('mousedown', () => { lastFocusedEditor = webEditor; });
                 webEditor.on('keyup', () => { lastFocusedEditor = webEditor; });
             }

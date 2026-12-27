@@ -594,6 +594,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Resize the WebView viewport above the soft keyboard so its fixed
+        // editor symbols toolbar remains visible instead of being covered.
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         acceptExternalFileIntent(getIntent());
         getWindow().setStatusBarColor(Color.rgb(247, 247, 247));
         getWindow().setNavigationBarColor(Color.WHITE);

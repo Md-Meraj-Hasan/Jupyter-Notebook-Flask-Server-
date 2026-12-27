@@ -429,57 +429,81 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
     const syncToolbar = () => {
         const toolbar = document.getElementById('fixed-toolbar');
         const fab = document.getElementById('fab-btn');
-        if (window.visualViewport) {
-            const viewport = window.visualViewport;
-            const isKeyboardOpen = viewport.height < initialHeight * 0.9;
-            // Keep the original toolbar behavior in Notebook/Python/HTML/CSS.
-            // The only added rule is to hide it while the dedicated output page is visible.
-            const outputPage = document.getElementById('coding-output-page');
-            if (document.body.classList.contains('terminal-open') ||
-                (outputPage && getComputedStyle(outputPage).display !== 'none')) {
-                toolbar.style.display = 'none';
-                return;
-            }
-            if (isKeyboardOpen) {
-                toolbar.style.display = 'flex';
-                toolbar.style.top = (viewport.offsetTop + viewport.height - toolbar.offsetHeight) + 'px';
-                fab.style.top = (viewport.offsetTop + viewport.height - toolbar.offsetHeight - 70) + 'px';
-
-                // Targeted editor-height fix only: keep the active CodeMirror area
-                // ending immediately above the symbol toolbar while the keyboard is open.
-                requestAnimationFrame(() => {
-                    const toolbarTop = toolbar.getBoundingClientRect().top;
-                    document.querySelectorAll('#script-editor .CodeMirror, #web-editor .CodeMirror').forEach(cm => {
-                        const editorBox = cm.getBoundingClientRect();
-                        const isVisible = editorBox.width > 0 && editorBox.height > 0 &&
-                            getComputedStyle(cm.closest('#script-editor, #web-editor')).display !== 'none';
-                        if (!isVisible) return;
-                        const available = Math.floor(toolbarTop - editorBox.top - 6);
-                        if (available > 120) {
-                            cm.style.setProperty('height', available + 'px', 'important');
-                            cm.style.setProperty('min-height', '0px', 'important');
-                            cm.style.setProperty('max-height', available + 'px', 'important');
-                            const scroller = cm.querySelector('.CodeMirror-scroll');
-                            if (scroller) {
-                                scroller.style.setProperty('height', '100%', 'important');
-                                scroller.style.setProperty('max-height', '100%', 'important');
-                                scroller.style.setProperty('overflow-y', 'auto', 'important');
-                            }
-                        }
-                    });
-                });
-            } else {
-                toolbar.style.display = 'none';
-                fab.style.top = 'auto'; fab.style.bottom = '30px';
-                // Restore the project's existing editor sizing when keyboard closes.
-                document.querySelectorAll('#script-editor .CodeMirror, #web-editor .CodeMirror').forEach(cm => {
-                    ['height', 'min-height', 'max-height'].forEach(prop => cm.style.removeProperty(prop));
-                    const scroller = cm.querySelector('.CodeMirror-scroll');
-                    if (scroller) ['height', 'max-height', 'overflow-y'].forEach(prop => scroller.style.removeProperty(prop));
-                });
-            }
+        if (!toolbar || !fab) return;
+        const outputPage = document.getElementById('coding-output-page');
+        if (document.body.classList.contains('terminal-open') ||
+            (outputPage && getComputedStyle(outputPage).display !== 'none')) {
+            toolbar.style.display = 'none';
+            return;
         }
+
+        // Android WebView may resize visualViewport, window.innerHeight, or neither
+        // depending on its soft-input mode. Require an editor focus, then detect
+        // keyboard visibility using whichever viewport signal the WebView exposes.
+        const editorFocused = !!(lastFocusedEditor &&
+            (typeof lastFocusedEditor.hasFocus !== 'function' || lastFocusedEditor.hasFocus()));
+        const viewport = window.visualViewport || null;
+        const visualHeight = viewport ? viewport.height : window.innerHeight;
+        const layoutHeight = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+        const keyboardOpen = editorFocused && (
+            visualHeight < initialHeight * 0.90 ||
+            layoutHeight < initialHeight * 0.90 ||
+            (viewport && (window.innerHeight - viewport.height) > 100)
+        );
+
+        if (!keyboardOpen) {
+            toolbar.style.display = 'none';
+            toolbar.style.top = '';
+            fab.style.top = 'auto';
+            fab.style.bottom = '30px';
+            document.querySelectorAll('#script-editor .CodeMirror, #web-editor .CodeMirror').forEach(cm => {
+                ['height', 'min-height', 'max-height'].forEach(prop => cm.style.removeProperty(prop));
+                const scroller = cm.querySelector('.CodeMirror-scroll');
+                if (scroller) ['height', 'max-height', 'overflow-y'].forEach(prop => scroller.style.removeProperty(prop));
+            });
+            return;
+        }
+
+        const visibleTop = viewport ? viewport.offsetTop : 0;
+        const visibleBottom = visibleTop + visualHeight;
+        toolbar.style.display = 'flex';
+        toolbar.style.top = Math.max(0, visibleBottom - toolbar.offsetHeight) + 'px';
+        fab.style.top = Math.max(0, visibleBottom - toolbar.offsetHeight - 70) + 'px';
+
+        // Keep the active editor fully visible above the keyboard symbol strip.
+        requestAnimationFrame(() => {
+            const toolbarTop = toolbar.getBoundingClientRect().top;
+            document.querySelectorAll('#script-editor .CodeMirror, #web-editor .CodeMirror').forEach(cm => {
+                const editorBox = cm.getBoundingClientRect();
+                const host = cm.closest('#script-editor, #web-editor');
+                const isVisible = editorBox.width > 0 && editorBox.height > 0 &&
+                    host && getComputedStyle(host).display !== 'none';
+                if (!isVisible) return;
+                const available = Math.floor(toolbarTop - editorBox.top - 6);
+                if (available > 120) {
+                    cm.style.setProperty('height', available + 'px', 'important');
+                    cm.style.setProperty('min-height', '0px', 'important');
+                    cm.style.setProperty('max-height', available + 'px', 'important');
+                    const scroller = cm.querySelector('.CodeMirror-scroll');
+                    if (scroller) {
+                        scroller.style.setProperty('height', '100%', 'important');
+                        scroller.style.setProperty('max-height', '100%', 'important');
+                        scroller.style.setProperty('overflow-y', 'auto', 'important');
+                    }
+                }
+            });
+        });
     };
+
+    // Re-check after Android's delayed keyboard animation and after editor focus changes.
+    const scheduleToolbarSync = () => {
+        syncToolbar();
+        [100, 250, 450].forEach(delay => setTimeout(syncToolbar, delay));
+    };
+    document.addEventListener('focusin', event => {
+        if (event.target.closest('.CodeMirror, .CodeMirror textarea, .CodeMirror input')) scheduleToolbarSync();
+    });
+    document.addEventListener('focusout', () => setTimeout(syncToolbar, 180));
 
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', syncToolbar);

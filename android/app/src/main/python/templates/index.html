@@ -441,8 +441,6 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
         // WebViews use adjustNothing and do not report keyboard height reliably;
         // gating visibility on viewport shrink therefore hides the toolbar entirely.
         const editorFocused = !!lastFocusedEditor;
-        const viewport = window.visualViewport || null;
-        const visualHeight = viewport ? viewport.height : window.innerHeight;
 
         if (!editorFocused) {
             toolbar.style.display = 'none';

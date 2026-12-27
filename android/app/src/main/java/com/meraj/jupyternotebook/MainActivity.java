@@ -616,10 +616,14 @@ public class MainActivity extends Activity {
                 android.graphics.Insets safe = insets.getInsets(
                         android.view.WindowInsets.Type.systemBars()
                                 | android.view.WindowInsets.Type.displayCutout());
+                // Edge-to-edge windows must explicitly account for the IME.
+                // Otherwise the WebView keeps its full-height viewport and its
+                // fixed symbols toolbar can remain behind the software keyboard.
+                android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
                 left = safe.left;
                 top = safe.top;
                 right = safe.right;
-                bottom = safe.bottom;
+                bottom = Math.max(safe.bottom, ime.bottom);
             } else {
                 left = insets.getSystemWindowInsetLeft();
                 top = insets.getSystemWindowInsetTop();

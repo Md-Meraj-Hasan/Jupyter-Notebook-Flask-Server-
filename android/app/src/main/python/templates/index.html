@@ -212,7 +212,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
         .btn { cursor: pointer; border: none; padding: 4px 8px; border-radius: 4px; background: transparent; color: var(--text-main); font-size: 13px; }
     
         /* v1.0.8: verified scroll overrides */
-        html, body { min-height:100%; height:auto; overflow-x:hidden !important; overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
+        html, body { min-height:100%; overflow-x:hidden !important; overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
         #notebook, #coding-page { height:auto !important; min-height:calc(100vh - 60px); overflow:visible !important; }
         #script-editor .CodeMirror, #web-editor .CodeMirror { height:auto !important; min-height:calc(100vh - 205px); overflow:visible !important; }
         #script-editor .CodeMirror-scroll, #web-editor .CodeMirror-scroll { height:auto !important; max-height:none !important; min-height:calc(100vh - 205px); overflow-x:auto !important; overflow-y:hidden !important; }

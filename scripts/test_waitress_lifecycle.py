@@ -53,7 +53,7 @@ def main():
             thread.start()
             try:
                 connection = http.client.HTTPConnection(
-                    "127.0.0.1", server.effective_port, timeout=3
+                    "127.0.0.1", int(server.effective_port), timeout=3
                 )
                 try:
                     connection.request("GET", "/")

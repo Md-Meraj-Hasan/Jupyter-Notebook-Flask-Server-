@@ -2,6 +2,7 @@
 import gc
 import http.client
 import os
+import socket
 import threading
 import warnings
 
@@ -48,7 +49,15 @@ def main():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ResourceWarning)
         for cycle in range(12):
-            server = create_server(app, host="127.0.0.1", port=0, threads=2)
+            listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(128)
+            try:
+                server = create_server(app, sockets=[listener], threads=2)
+            except BaseException:
+                listener.close()
+                raise
             thread = threading.Thread(target=server.run, name=f"waitress-test-{cycle}")
             thread.start()
             try:

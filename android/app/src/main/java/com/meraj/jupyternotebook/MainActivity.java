@@ -1079,6 +1079,19 @@ public class MainActivity extends Activity {
             webView.stopLoading();
             webView.destroy();
         }
+        // Stop Waitress explicitly: Activity destruction/recreation must not
+        // leave its select loop, trigger pipe, client sockets or worker threads alive.
+        if (Python.isStarted()) {
+            Thread cleanupThread = new Thread(() -> {
+                try {
+                    Python.getInstance().getModule("android_server").callAttr("stop_server");
+                } catch (Throwable t) {
+                    android.util.Log.w("NiceCoding", "Python server cleanup failed", t);
+                }
+            }, "stop-offline-python-server");
+            cleanupThread.setDaemon(false);
+            cleanupThread.start();
+        }
         super.onDestroy();
     }
 }

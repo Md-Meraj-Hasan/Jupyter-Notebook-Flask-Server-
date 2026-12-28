@@ -1,17 +1,81 @@
-"""Start the existing Flask notebook locally inside the Android app."""
+"""Lifecycle-managed local Waitress server for the Android notebook."""
 import os
+import threading
 from pathlib import Path
-from waitress import serve
+
+from waitress import create_server, wasyncore
 from jupyter import app
 
-# Keep relative dataset reads and Flask's templates/static paths rooted in this project.
 PROJECT_DIR = Path(__file__).resolve().parent
-try:
-    os.chdir(str(PROJECT_DIR))
-except Exception:
-    pass
+os.chdir(str(PROJECT_DIR))
+
+_server_lock = threading.RLock()
+_server = None
+_server_thread = None
+
+
+def _close_server_resources(server):
+    """Close every Waitress channel, trigger FD, listener and worker thread."""
+    if server is None:
+        return
+    try:
+        # BaseWSGIServer.close() closes the trigger and listening socket, but
+        # does not close accepted channels or stop its task dispatcher.
+        server.close()
+    except Exception:
+        pass
+    try:
+        # This also closes the POSIX wasyncore.file_wrapper duplicated pipe FD
+        # owned by Waitress' trigger, plus any accepted client sockets.
+        wasyncore.close_all(getattr(server, "_map", None), ignore_all=True)
+    except Exception:
+        pass
+    dispatcher = getattr(server, "task_dispatcher", None)
+    if dispatcher is not None:
+        try:
+            dispatcher.shutdown(cancel_pending=True, timeout=5)
+        except Exception:
+            pass
 
 
 def start_server():
-    # Blocking function; Android invokes it on a dedicated background thread.
-    serve(app, host="127.0.0.1", port=8000, threads=4, _quiet=True)
+    """Run the single local server; always release its resources on exit."""
+    global _server, _server_thread
+    with _server_lock:
+        if _server is not None:
+            return
+        server = create_server(app, host="127.0.0.1", port=8000, threads=4)
+        _server = server
+        _server_thread = threading.current_thread()
+
+    try:
+        server.run()
+    finally:
+        _close_server_resources(server)
+        with _server_lock:
+            if _server is server:
+                _server = None
+                _server_thread = None
+
+
+def stop_server():
+    """Wake and stop the server loop, then wait briefly for full cleanup."""
+    with _server_lock:
+        server = _server
+        server_thread = _server_thread
+
+    if server is None:
+        return
+
+    try:
+        # Execute close_all inside the Waitress I/O loop. This wakes select()
+        # through the trigger and avoids racing a cross-thread close against
+        # select() while it is monitoring the server's descriptors.
+        server.trigger.pull_trigger(
+            lambda: wasyncore.close_all(server._map, ignore_all=True)
+        )
+    except Exception:
+        _close_server_resources(server)
+
+    if server_thread is not None and server_thread is not threading.current_thread():
+        server_thread.join(timeout=7)

@@ -1,5 +1,6 @@
 """Lifecycle-managed local Waitress server for the Android notebook."""
 import os
+import socket
 import threading
 from pathlib import Path
 
@@ -44,7 +45,19 @@ def start_server():
     with _server_lock:
         if _server is not None:
             return
-        server = create_server(app, host="127.0.0.1", port=8000, threads=4)
+        # Bind before creating Waitress' trigger/file_wrapper. If the port is
+        # already occupied, this fails with only this socket to close; older
+        # Waitress startup paths could leak the trigger FD and unbound socket
+        # when binding failed part-way through create_server().
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 8000))
+            listener.listen(128)
+            server = create_server(app, sockets=[listener], threads=4)
+        except BaseException:
+            listener.close()
+            raise
         _server = server
         _server_thread = threading.current_thread()
 

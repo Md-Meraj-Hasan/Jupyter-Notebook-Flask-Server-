@@ -493,7 +493,7 @@ def _mysql_to_sqlite(statement):
 def _mysql_meta_query(connection, statement):
     match = re.match(r'^SHOW\s+DATABASES\s*$', statement, re.I)
     if match:
-        names = ['information_schema', 'mysql', 'performance_schema', 'sys', 'nicecoding']
+        names = [_active_sqlite_db_path().stem]
         names.extend(sorted(path.stem for path in _DATABASE_FOLDER.glob('*.sqlite3')))
         return ['Database'], [(name,) for name in dict.fromkeys(names)]
     if re.match(r'^SHOW\s+TABLES\s*$', statement, re.I):

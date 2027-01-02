@@ -418,7 +418,7 @@ def open_sqlite_db():
         return jsonify({'ok': False, 'error': 'Please select a .db, .sqlite, or .sqlite3 file.'}), 400
     try:
         raw = base64.b64decode(payload.get('data', ''), validate=True)
-        if not raw.startswith(b'SQLite format 3\\x00'): raise ValueError('This file is not a valid SQLite database.')
+        if not raw.startswith(b'SQLite format 3\x00'): raise ValueError('This file is not a valid SQLite database.')
         target = _SQLITE_FOLDER / filename
         target.write_bytes(raw)
         with _sqlite3.connect(str(target), timeout=10) as connection:
@@ -435,7 +435,7 @@ def _split_sql_statements(script):
     while i < len(script):
         ch = script[i]; nxt = script[i + 1] if i + 1 < len(script) else ''
         if line_comment:
-            if ch in '\\r\\n': line_comment = False
+            if ch in '\r\n': line_comment = False
             i += 1; continue
         if block_comment:
             if ch == '*' and nxt == '/': block_comment = False; i += 2; continue
@@ -471,41 +471,41 @@ def _sql_result_table(columns, rows):
 
 def _mysql_to_sqlite(statement):
     sql = statement.strip().rstrip(';').strip()
-    sql = re.sub(r'\\bINSERT\\s+IGNORE\\s+INTO\\b', 'INSERT OR IGNORE INTO', sql, flags=re.I)
-    sql = re.sub(r'\\bREPLACE\\s+INTO\\b', 'INSERT OR REPLACE INTO', sql, flags=re.I)
-    sql = re.sub(r'\\bAUTO_INCREMENT\\b', 'AUTOINCREMENT', sql, flags=re.I)
-    sql = re.sub(r'\\bNOW\\s*\\(\\s*\\)', 'CURRENT_TIMESTAMP', sql, flags=re.I)
-    sql = re.sub(r'\\bCURDATE\\s*\\(\\s*\\)', 'CURRENT_DATE', sql, flags=re.I)
-    sql = re.sub(r'\\bIFNULL\\s*\\(', 'IFNULL(', sql, flags=re.I)
-    sql = re.sub(r'\\bTINYINT\\b|\\bSMALLINT\\b|\\bMEDIUMINT\\b|\\bBIGINT\\b|\\bINT\\b|\\bINTEGER\\b', 'INTEGER', sql, flags=re.I)
-    sql = re.sub(r'\\b( VARCHAR| CHAR)\\s*\\(\\s*\\d+\\s*\\)', ' TEXT', sql, flags=re.I)
-    sql = re.sub(r'\\b(DATETIME|TIMESTAMP|DATE|TIME)\\b', 'TEXT', sql, flags=re.I)
-    sql = re.sub(r'\\b(DECIMAL|NUMERIC)\\s*\\([^)]*\\)', 'NUMERIC', sql, flags=re.I)
-    sql = re.sub(r'\\b(DOUBLE|FLOAT|REAL)\\b', 'REAL', sql, flags=re.I)
-    sql = re.sub(r'\\bUNSIGNED\\b', '', sql, flags=re.I)
-    sql = re.sub(r'\\s+ENGINE\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
-    sql = re.sub(r'\\s+DEFAULT\\s+CHARSET\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
-    sql = re.sub(r'\\s+CHARSET\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
-    sql = re.sub(r'\\s+COLLATE\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    sql = re.sub(r'\bINSERT\s+IGNORE\s+INTO\b', 'INSERT OR IGNORE INTO', sql, flags=re.I)
+    sql = re.sub(r'\bREPLACE\s+INTO\b', 'INSERT OR REPLACE INTO', sql, flags=re.I)
+    sql = re.sub(r'\bAUTO_INCREMENT\b', 'AUTOINCREMENT', sql, flags=re.I)\n    sql = re.sub(r'\b([A-Za-z_][A-Za-z0-9_]*)\s+INTEGER\s+AUTOINCREMENT\s+PRIMARY\s+KEY\b', r'\1 INTEGER PRIMARY KEY AUTOINCREMENT', sql, flags=re.I)
+    sql = re.sub(r'\bNOW\s*\(\s*\)', 'CURRENT_TIMESTAMP', sql, flags=re.I)
+    sql = re.sub(r'\bCURDATE\s*\(\s*\)', 'CURRENT_DATE', sql, flags=re.I)
+    sql = re.sub(r'\bIFNULL\s*\(', 'IFNULL(', sql, flags=re.I)
+    sql = re.sub(r'\bTINYINT\b|\bSMALLINT\b|\bMEDIUMINT\b|\bBIGINT\b|\bINT\b|\bINTEGER\b', 'INTEGER', sql, flags=re.I)
+    sql = re.sub(r'\b(VARCHAR|CHAR)\s*\(\s*\d+\s*\)', 'TEXT', sql, flags=re.I)
+    sql = re.sub(r'\b(DATETIME|TIMESTAMP|DATE|TIME)\b', 'TEXT', sql, flags=re.I)
+    sql = re.sub(r'\b(DECIMAL|NUMERIC)\s*\([^)]*\)', 'NUMERIC', sql, flags=re.I)
+    sql = re.sub(r'\b(DOUBLE|FLOAT|REAL)\b', 'REAL', sql, flags=re.I)
+    sql = re.sub(r'\bUNSIGNED\b', '', sql, flags=re.I)
+    sql = re.sub(r'\s+ENGINE\s*=\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    sql = re.sub(r'\s+DEFAULT\s+CHARSET\s*=\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    sql = re.sub(r'\s+CHARSET\s*=\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    sql = re.sub(r'\s+COLLATE\s*=\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
     # MySQL backtick identifiers are accepted by SQLite as quoted identifiers.
     return sql
 
 def _mysql_meta_query(connection, statement):
-    match = re.match(r'^SHOW\\s+DATABASES\\s*$', statement, re.I)
+    match = re.match(r'^SHOW\s+DATABASES\s*$', statement, re.I)
     if match:
         names = ['information_schema', 'mysql', 'performance_schema', 'sys', 'nicecoding']
         names.extend(sorted(path.stem for path in _DATABASE_FOLDER.glob('*.sqlite3')))
         return ['Database'], [(name,) for name in dict.fromkeys(names)]
-    if re.match(r'^SHOW\\s+TABLES\\s*$', statement, re.I):
+    if re.match(r'^SHOW\s+TABLES\s*$', statement, re.I):
         rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
         return ['Tables_in_' + _active_sqlite_db_path().stem], [(row[0],) for row in rows]
-    match = re.match(r'^(?:DESCRIBE|DESC)\\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
-    if not match: match = re.match(r'^SHOW\\s+COLUMNS\\s+FROM\\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
+    match = re.match(r'^(?:DESCRIBE|DESC)\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
+    if not match: match = re.match(r'^SHOW\s+COLUMNS\s+FROM\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
     if match:
         table = match.group(1).replace('"', '""')
         rows = connection.execute('PRAGMA table_info("' + table + '")').fetchall()
         return ['Field', 'Type', 'Null', 'Key', 'Default', 'Extra'], [(r[1], r[2], 'NO' if r[3] else 'YES', 'PRI' if r[5] else '', r[4], 'auto_increment' if r[5] else '') for r in rows]
-    match = re.match(r'^SHOW\\s+CREATE\\s+TABLE\\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
+    match = re.match(r'^SHOW\s+CREATE\s+TABLE\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
     if match:
         row = connection.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (match.group(1),)).fetchone()
         if not row: raise ValueError('Table not found: ' + match.group(1))
@@ -524,8 +524,8 @@ def run_sql_query():
     try:
         with _SQLITE_DB_LOCK:
             for index, statement in enumerate(statements, 1):
-                create = re.match(r'^CREATE\\s+DATABASE\\s+(IF\\s+NOT\\s+EXISTS\\s+)?([A-Za-z_][A-Za-z0-9_]*)$', statement, re.I)
-                use = re.match(r'^USE\\s+([A-Za-z_][A-Za-z0-9_]*)$', statement, re.I)
+                create = re.match(r'^CREATE\s+DATABASE\s+(IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)$', statement, re.I)
+                use = re.match(r'^USE\s+([A-Za-z_][A-Za-z0-9_]*)$', statement, re.I)
                 if create:
                     name = _valid_database_name(create.group(2)); path = _database_file(name)
                     if path.exists() and not create.group(1): raise ValueError('Database already exists: ' + name)
@@ -538,7 +538,7 @@ def run_sql_query():
                     _ACTIVE_SQLITE_DB_PATH = str(path)
                     messages.append('Database changed to ' + name + '.')
                     continue
-                if re.match(r'^SELECT\\s+DATABASE\\s*\\(\\s*\\)\\s*$', statement, re.I):
+                if re.match(r'^SELECT\s+DATABASE\s*\(\s*\)\s*$', statement, re.I):
                     html_parts.append(_sql_result_table(['DATABASE()'], [(_active_sqlite_db_path().stem,)])); continue
                 with _sqlite3.connect(str(_active_sqlite_db_path()), timeout=15) as connection:
                     connection.row_factory = _sqlite3.Row
@@ -551,7 +551,7 @@ def run_sql_query():
                         html_parts.append(_sql_result_table([item[0] for item in cursor.description], cursor.fetchall()))
                     else:
                         messages.append('Query ' + str(index) + ' executed successfully. Rows affected: ' + str(max(cursor.rowcount, 0)))
-        output = '\\n'.join(messages)
+        output = '\n'.join(messages)
         return jsonify({'ok': True, 'output': output, 'html': ''.join(html_parts), 'final_val': ''})
     except Exception as exc:
         return jsonify({'ok': False, 'output': 'SQL error: ' + str(exc), 'html': ''.join(html_parts), 'final_val': ''})

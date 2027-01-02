@@ -647,7 +647,8 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
                 } else {
                     if (data.output) resultHtml += `<pre style="margin:0 0 8px;white-space:pre-wrap;color:#238636">${escapePreviewText(data.output)}</pre>`;
                     if (data.html) resultHtml += data.html;
-                    const status = `<div class="sql-execution-status" style="margin-top:8px;color:#238636;font-size:13px;">SQL executed</div>`;\n                    resultHtml += status;
+                    const status = `<div class="sql-execution-status" style="margin-top:8px;color:#238636;font-size:13px;">SQL executed</div>`;
+                    resultHtml += status;
                 }
                 outputDiv.innerHTML = resultHtml;
             } catch (err) { outputDiv.textContent = "SQL connection error: " + err; }

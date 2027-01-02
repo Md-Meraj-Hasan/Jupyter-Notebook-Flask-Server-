@@ -478,6 +478,7 @@ def _mysql_to_sqlite(statement):
     sql = re.sub(r'\bCURDATE\s*\(\s*\)', 'CURRENT_DATE', sql, flags=re.I)
     sql = re.sub(r'\bIFNULL\s*\(', 'IFNULL(', sql, flags=re.I)
     sql = re.sub(r'\bTINYINT\b|\bSMALLINT\b|\bMEDIUMINT\b|\bBIGINT\b|\bINT\b|\bINTEGER\b', 'INTEGER', sql, flags=re.I)
+    sql = re.sub(r'\b([A-Za-z_][A-Za-z0-9_]*)\s+INTEGER(?:\s+NOT\s+NULL)?\s+AUTOINCREMENT\s+PRIMARY\s+KEY\b', r'\1 INTEGER PRIMARY KEY AUTOINCREMENT', sql, flags=re.I)
     sql = re.sub(r'\b(VARCHAR|CHAR)\s*\(\s*\d+\s*\)', 'TEXT', sql, flags=re.I)
     sql = re.sub(r'\b(DATETIME|TIMESTAMP|DATE|TIME)\b', 'TEXT', sql, flags=re.I)
     sql = re.sub(r'\b(DECIMAL|NUMERIC)\s*\([^)]*\)', 'NUMERIC', sql, flags=re.I)

@@ -341,7 +341,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
         }
 </style>
 <script>
-(function(){if(!window.CodeMirror)return;CodeMirror.defineMode("sql",function(){var keywords=/^(SELECT|FROM|WHERE|AND|OR|NOT|NULL|IS|IN|LIKE|GLOB|BETWEEN|JOIN|LEFT|RIGHT|INNER|OUTER|ON|AS|ORDER|BY|GROUP|HAVING|LIMIT|OFFSET|DISTINCT|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|IF|EXISTS|DROP|ALTER|ADD|PRIMARY|KEY|FOREIGN|REFERENCES|UNIQUE|INDEX|VIEW|TRIGGER|DATABASE|PRAGMA|BEGIN|COMMIT|ROLLBACK|TRANSACTION|AUTOINCREMENT|DEFAULT|CHECK|CASE|WHEN|THEN|ELSE|END|UNION|ALL|COUNT|SUM|AVG|MIN|MAX|ASC|DESC|WITH)\b/i;return {token:function(stream){if(stream.eatSpace())return null;if(stream.match(/--.*/))return "comment";if(stream.match(/\/\*[\s\S]*?\*\//))return "comment";if(stream.match(/'(?:''|[^'])*'/))return "string";if(stream.match(/"(?:""|[^"])*"/))return "string";if(stream.match(/`[^`]*`/))return "string";if(stream.match(/\b\d+(?:\.\d+)?\b/))return "number";if(stream.match(keywords))return "keyword";if(stream.match(/[(),.;*+\/-]/))return "operator";stream.next();return null;}};});})();
+(function(){if(!window.CodeMirror)return;CodeMirror.defineMode("sql",function(){var keywords=/^(SELECT|FROM|WHERE|AND|OR|NOT|NULL|IS|IN|LIKE|GLOB|BETWEEN|JOIN|LEFT|RIGHT|INNER|OUTER|ON|AS|ORDER|BY|GROUP|HAVING|LIMIT|OFFSET|DISTINCT|INSERT|IGNORE|REPLACE|INTO|VALUES|UPDATE|SET|DELETE|CREATE|DATABASE|DATABASES|USE|SHOW|TABLE|TABLES|DESCRIBE|DESC|COLUMNS|IF|EXISTS|DROP|ALTER|ADD|MODIFY|PRIMARY|KEY|FOREIGN|REFERENCES|UNIQUE|INDEX|VIEW|TRIGGER|PRAGMA|BEGIN|COMMIT|ROLLBACK|TRANSACTION|AUTOINCREMENT|AUTO_INCREMENT|DEFAULT|ENGINE|CHARSET|COLLATE|UNSIGNED|CHECK|CASE|WHEN|THEN|ELSE|END|UNION|ALL|COUNT|SUM|AVG|MIN|MAX|ASC|DESC|WITH|INT|INTEGER|BIGINT|SMALLINT|TINYINT|VARCHAR|CHAR|TEXT|DATE|DATETIME|TIMESTAMP|DECIMAL|FLOAT|DOUBLE|REAL|CURRENT_TIMESTAMP|CURRENT_DATE)\b/i;return {token:function(stream){if(stream.eatSpace())return null;if(stream.match(/--.*/))return "comment";if(stream.match(/\/\*[\s\S]*?\*\//))return "comment";if(stream.match(/'(?:''|[^'])*'/))return "string";if(stream.match(/"(?:""|[^"])*"/))return "string";if(stream.match(/`[^`]*`/))return "string";if(stream.match(/\b\d+(?:\.\d+)?\b/))return "number";if(stream.match(keywords))return "keyword";if(stream.match(/[(),.;*+\/-]/))return "operator";stream.next();return null;}};});})();
 </script>
 </head>
 <body>
@@ -645,7 +645,9 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
                 if (data.ok === false && data.output) {
                     resultHtml = `<pre style="margin:0;white-space:pre-wrap;color:#c0392b">${escapePreviewText(data.output)}</pre>`;
                 } else {
-                    if (data.output) resultHtml += `<pre style="margin:0 0 8px;white-space:pre-wrap;color:#238636">${escapePreviewText(data.output)}</pre>`;\n                    if (data.html) resultHtml += data.html;\n                    const status = `<div class="sql-execution-status" style="margin-top:8px;color:#238636;font-size:13px;">SQL executed</div>`;\n                    resultHtml += status;
+                    if (data.output) resultHtml += `<pre style="margin:0 0 8px;white-space:pre-wrap;color:#238636">${escapePreviewText(data.output)}</pre>`;
+                    if (data.html) resultHtml += data.html;
+                    const status = `<div class="sql-execution-status" style="margin-top:8px;color:#238636;font-size:13px;">SQL executed</div>`;\n                    resultHtml += status;
                 }
                 outputDiv.innerHTML = resultHtml;
             } catch (err) { outputDiv.textContent = "SQL connection error: " + err; }

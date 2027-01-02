@@ -370,111 +370,92 @@ def run_code():
     return jsonify({"output": output, "html": html_output, "final_val": final_val})
 
 
-# Persistent SQLite SQL workspace. Multiple statements are supported per cell.
+# MySQL-style SQL workspace backed by persistent SQLite (no MySQL server required).
 import sqlite3 as _sqlite3
 import html as _html_escape
-_SQLITE_DB_LOCK = threading.RLock() if "threading" in globals() else __import__("threading").RLock()
+_SQLITE_DB_LOCK = threading.RLock()
 
-def _nicecoding_sqlite_db_path():
-    private_files = Path("/data/data/com.meraj.jupyternotebook/files")
+def _nicecoding_sqlite_folder():
+    private_files = Path('/data/data/com.meraj.jupyternotebook/files')
     candidates = []
-    # Use Android app-private storage only when it is already present; desktop runs
-    # should keep their database alongside the project instead of creating /data paths.
-    if private_files.is_dir():
-        candidates.append(private_files / "NiceCoding" / "sqlite")
-    candidates.append(Path(__file__).resolve().parent / "NiceCodingSQLite")
+    if private_files.is_dir(): candidates.append(private_files / 'NiceCoding' / 'sqlite')
+    candidates.append(Path(__file__).resolve().parent / 'NiceCodingSQLite')
     for folder in candidates:
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            probe = folder / ".write_test"
-            probe.write_text("ok", encoding="utf-8")
+            probe = folder / '.write_test'
+            probe.write_text('ok', encoding='utf-8')
             probe.unlink(missing_ok=True)
-            return folder / "nicecoding.sqlite3"
+            return folder
         except Exception:
             continue
-    raise OSError("Cannot create a writable SQLite database folder")
+    raise OSError('Cannot create a writable NiceCoding SQL folder')
 
-_ACTIVE_SQLITE_DB_PATH = None
+_SQLITE_FOLDER = _nicecoding_sqlite_folder()
+_DATABASE_FOLDER = _SQLITE_FOLDER / 'databases'
+_DATABASE_FOLDER.mkdir(parents=True, exist_ok=True)
+_ACTIVE_SQLITE_DB_PATH = str(_SQLITE_FOLDER / 'nicecoding.sqlite3')
 
 def _active_sqlite_db_path():
-    global _ACTIVE_SQLITE_DB_PATH
-    return Path(_ACTIVE_SQLITE_DB_PATH) if _ACTIVE_SQLITE_DB_PATH else _nicecoding_sqlite_db_path()
+    return Path(_ACTIVE_SQLITE_DB_PATH)
 
-@app.route("/open-sqlite-db", methods=["POST"])
+def _valid_database_name(name):
+    name = str(name).strip().strip('`').strip('"')
+    if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,62}', name):
+        raise ValueError('Invalid database name. Use letters, numbers and underscore; start with a letter or underscore.')
+    return name
+
+def _database_file(name):
+    safe = _valid_database_name(name)
+    return _DATABASE_FOLDER / (safe + '.sqlite3')
+
+@app.route('/open-sqlite-db', methods=['POST'])
 def open_sqlite_db():
     global _ACTIVE_SQLITE_DB_PATH
     payload = request.get_json(silent=True) or {}
-    filename = Path(str(payload.get("filename", "database.db"))).name
-    if not filename.lower().endswith((".db", ".sqlite", ".sqlite3")):
-        return jsonify({"ok": False, "error": "Please select a .db, .sqlite, or .sqlite3 file."}), 400
-    encoded = payload.get("data", "")
+    filename = Path(str(payload.get('filename', 'database.db'))).name
+    if not filename.lower().endswith(('.db', '.sqlite', '.sqlite3')):
+        return jsonify({'ok': False, 'error': 'Please select a .db, .sqlite, or .sqlite3 file.'}), 400
     try:
-        raw = base64.b64decode(encoded, validate=True)
-        if not raw.startswith(b"SQLite format 3\x00"):
-            raise ValueError("This file is not a valid SQLite database.")
-        private_files = Path("/data/data/com.meraj.jupyternotebook/files")
-        candidates = []
-        if private_files.is_dir(): candidates.append(private_files / "NiceCoding" / "database")
-        candidates.append(Path(__file__).resolve().parent / "NiceCoding" / "database")
-        target = None
-        for folder in candidates:
-            try:
-                folder.mkdir(parents=True, exist_ok=True)
-                probe = folder / ".write_test"
-                probe.write_text("ok", encoding="utf-8")
-                probe.unlink(missing_ok=True)
-                target = folder / filename
-                break
-            except Exception:
-                continue
-        if target is None:
-            raise OSError("Cannot write to NiceCoding/database folder.")
+        raw = base64.b64decode(payload.get('data', ''), validate=True)
+        if not raw.startswith(b'SQLite format 3\\x00'): raise ValueError('This file is not a valid SQLite database.')
+        target = _SQLITE_FOLDER / filename
         target.write_bytes(raw)
         with _sqlite3.connect(str(target), timeout=10) as connection:
-            check = connection.execute("PRAGMA quick_check").fetchone()[0]
-            if check != "ok": raise ValueError("SQLite database integrity check failed: " + str(check))
-            tables = [row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            check = connection.execute('PRAGMA quick_check').fetchone()[0]
+            if check != 'ok': raise ValueError('SQLite database integrity check failed: ' + str(check))
         _ACTIVE_SQLITE_DB_PATH = str(target)
-        return jsonify({"ok": True, "filename": filename, "path": str(target), "tables": tables})
+        return jsonify({'ok': True, 'filename': filename, 'path': str(target)})
     except Exception as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({'ok': False, 'error': str(exc)}), 400
 
 def _split_sql_statements(script):
-    """Split SQL at semicolons outside strings, quoted identifiers and comments."""
     statements, start, i = [], 0, 0
-    quote = None
-    line_comment = False
-    block_comment = False
-    n = len(script)
-    while i < n:
-        ch = script[i]
-        nxt = script[i + 1] if i + 1 < n else ""
+    quote = None; line_comment = False; block_comment = False
+    while i < len(script):
+        ch = script[i]; nxt = script[i + 1] if i + 1 < len(script) else ''
         if line_comment:
-            if ch in "\r\n": line_comment = False
+            if ch in '\\r\\n': line_comment = False
             i += 1; continue
         if block_comment:
-            if ch == "*" and nxt == "/": block_comment = False; i += 2; continue
+            if ch == '*' and nxt == '/': block_comment = False; i += 2; continue
             i += 1; continue
         if quote:
-            if quote == "]":
-                if ch == "]": quote = None
+            if quote == ']' and ch == ']': quote = None
             elif ch == quote:
-                # SQL escapes quote characters by doubling them ('' or "").
                 if nxt == quote: i += 2; continue
                 quote = None
             i += 1; continue
-        if ch == "-" and nxt == "-": line_comment = True; i += 2; continue
-        if ch == "/" and nxt == "*": block_comment = True; i += 2; continue
-        if ch in ("'", '"', "`", "["):
-            quote = "]" if ch == "[" else ch
-            i += 1; continue
-        if ch == ";":
-            part = script[start:i + 1].strip()
-            if part and part != ";": statements.append(part)
+        if ch == '-' and nxt == '-': line_comment = True; i += 2; continue
+        if ch == '/' and nxt == '*': block_comment = True; i += 2; continue
+        if ch in ("'", '"', '`', '['): quote = ']' if ch == '[' else ch; i += 1; continue
+        if ch == ';':
+            part = script[start:i].strip()
+            if part: statements.append(part)
             start = i + 1
         i += 1
     tail = script[start:].strip()
-    if tail and tail != ";": statements.append(tail)
+    if tail: statements.append(tail)
     return statements
 
 def _sql_result_table(columns, rows):
@@ -483,39 +464,97 @@ def _sql_result_table(columns, rows):
     parts.append('</tr></thead><tbody>')
     for row in rows:
         parts.append('<tr>')
-        parts.extend('<td>' + _html_escape.escape("NULL" if value is None else str(value)) + '</td>' for value in row)
+        parts.extend('<td>' + _html_escape.escape('NULL' if value is None else str(value)) + '</td>' for value in row)
         parts.append('</tr>')
     parts.append('</tbody></table></div>')
     return ''.join(parts)
 
-@app.route("/run-sql", methods=["POST"])
-def run_sql_query():
-    payload = request.get_json(silent=True) or {}
-    sql = str(payload.get("code", "")).strip()
-    if not sql:
-        return jsonify({"ok": True, "output": "", "html": "", "final_val": ""})
-    statements = _split_sql_statements(sql)
-    if not statements:
-        return jsonify({"ok": True, "output": "No SQL statement to execute.", "html": "", "final_val": ""})
-    db_path = _active_sqlite_db_path()
-    try:
-        messages, html_parts = [], []
-        with _SQLITE_DB_LOCK:
-            with _sqlite3.connect(str(db_path), timeout=15) as connection:
-                connection.row_factory = _sqlite3.Row
-                for index, statement in enumerate(statements, start=1):
-                    cursor = connection.execute(statement)
-                    if cursor.description:
-                        columns = [item[0] for item in cursor.description]
-                        rows = cursor.fetchall()
-                        html_parts.append(_sql_result_table(columns, rows))
-                    else:
-                        # Successful non-SELECT statements intentionally produce no explanatory text.
-                        pass
-        return jsonify({"ok": True, "output": "", "html": "".join(html_parts), "final_val": ""})
-    except Exception as exc:
-        return jsonify({"ok": False, "output": "SQLite error: " + str(exc), "html": "", "final_val": ""})
+def _mysql_to_sqlite(statement):
+    sql = statement.strip().rstrip(';').strip()
+    sql = re.sub(r'\\bINSERT\\s+IGNORE\\s+INTO\\b', 'INSERT OR IGNORE INTO', sql, flags=re.I)
+    sql = re.sub(r'\\bREPLACE\\s+INTO\\b', 'INSERT OR REPLACE INTO', sql, flags=re.I)
+    sql = re.sub(r'\\bAUTO_INCREMENT\\b', 'AUTOINCREMENT', sql, flags=re.I)
+    sql = re.sub(r'\\bNOW\\s*\\(\\s*\\)', 'CURRENT_TIMESTAMP', sql, flags=re.I)
+    sql = re.sub(r'\\bCURDATE\\s*\\(\\s*\\)', 'CURRENT_DATE', sql, flags=re.I)
+    sql = re.sub(r'\\bIFNULL\\s*\\(', 'IFNULL(', sql, flags=re.I)
+    sql = re.sub(r'\\bTINYINT\\b|\\bSMALLINT\\b|\\bMEDIUMINT\\b|\\bBIGINT\\b|\\bINT\\b|\\bINTEGER\\b', 'INTEGER', sql, flags=re.I)
+    sql = re.sub(r'\\b( VARCHAR| CHAR)\\s*\\(\\s*\\d+\\s*\\)', ' TEXT', sql, flags=re.I)
+    sql = re.sub(r'\\b(DATETIME|TIMESTAMP|DATE|TIME)\\b', 'TEXT', sql, flags=re.I)
+    sql = re.sub(r'\\b(DECIMAL|NUMERIC)\\s*\\([^)]*\\)', 'NUMERIC', sql, flags=re.I)
+    sql = re.sub(r'\\b(DOUBLE|FLOAT|REAL)\\b', 'REAL', sql, flags=re.I)
+    sql = re.sub(r'\\bUNSIGNED\\b', '', sql, flags=re.I)
+    sql = re.sub(r'\\s+ENGINE\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    sql = re.sub(r'\\s+DEFAULT\\s+CHARSET\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    sql = re.sub(r'\\s+CHARSET\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    sql = re.sub(r'\\s+COLLATE\\s*=\\s*[A-Za-z0-9_]+', '', sql, flags=re.I)
+    # MySQL backtick identifiers are accepted by SQLite as quoted identifiers.
+    return sql
 
+def _mysql_meta_query(connection, statement):
+    match = re.match(r'^SHOW\\s+DATABASES\\s*$', statement, re.I)
+    if match:
+        names = ['information_schema', 'mysql', 'performance_schema', 'sys', 'nicecoding']
+        names.extend(sorted(path.stem for path in _DATABASE_FOLDER.glob('*.sqlite3')))
+        return ['Database'], [(name,) for name in dict.fromkeys(names)]
+    if re.match(r'^SHOW\\s+TABLES\\s*$', statement, re.I):
+        rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+        return ['Tables_in_' + _active_sqlite_db_path().stem], [(row[0],) for row in rows]
+    match = re.match(r'^(?:DESCRIBE|DESC)\\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
+    if not match: match = re.match(r'^SHOW\\s+COLUMNS\\s+FROM\\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
+    if match:
+        table = match.group(1).replace('"', '""')
+        rows = connection.execute('PRAGMA table_info("' + table + '")').fetchall()
+        return ['Field', 'Type', 'Null', 'Key', 'Default', 'Extra'], [(r[1], r[2], 'NO' if r[3] else 'YES', 'PRI' if r[5] else '', r[4], 'auto_increment' if r[5] else '') for r in rows]
+    match = re.match(r'^SHOW\\s+CREATE\\s+TABLE\\s+[`\"]?([A-Za-z_][A-Za-z0-9_]*)[`\"]?$', statement, re.I)
+    if match:
+        row = connection.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (match.group(1),)).fetchone()
+        if not row: raise ValueError('Table not found: ' + match.group(1))
+        return ['Table', 'Create Table'], [(match.group(1), row[0])]
+    return None
+
+@app.route('/run-sql', methods=['POST'])
+def run_sql_query():
+    global _ACTIVE_SQLITE_DB_PATH
+    payload = request.get_json(silent=True) or {}
+    sql = str(payload.get('code', '')).strip()
+    if not sql: return jsonify({'ok': True, 'output': '', 'html': '', 'final_val': ''})
+    statements = _split_sql_statements(sql)
+    if not statements: return jsonify({'ok': True, 'output': 'No SQL statement to execute.', 'html': '', 'final_val': ''})
+    messages, html_parts = [], []
+    try:
+        with _SQLITE_DB_LOCK:
+            for index, statement in enumerate(statements, 1):
+                create = re.match(r'^CREATE\\s+DATABASE\\s+(IF\\s+NOT\\s+EXISTS\\s+)?([A-Za-z_][A-Za-z0-9_]*)$', statement, re.I)
+                use = re.match(r'^USE\\s+([A-Za-z_][A-Za-z0-9_]*)$', statement, re.I)
+                if create:
+                    name = _valid_database_name(create.group(2)); path = _database_file(name)
+                    if path.exists() and not create.group(1): raise ValueError('Database already exists: ' + name)
+                    with _sqlite3.connect(str(path), timeout=15): pass
+                    messages.append('Database ' + name + ' created or already exists.')
+                    continue
+                if use:
+                    name = _valid_database_name(use.group(1)); path = _database_file(name)
+                    if not path.exists(): raise ValueError('Unknown database: ' + name + '. Run CREATE DATABASE first.')
+                    _ACTIVE_SQLITE_DB_PATH = str(path)
+                    messages.append('Database changed to ' + name + '.')
+                    continue
+                if re.match(r'^SELECT\\s+DATABASE\\s*\\(\\s*\\)\\s*$', statement, re.I):
+                    html_parts.append(_sql_result_table(['DATABASE()'], [(_active_sqlite_db_path().stem,)])); continue
+                with _sqlite3.connect(str(_active_sqlite_db_path()), timeout=15) as connection:
+                    connection.row_factory = _sqlite3.Row
+                    meta = _mysql_meta_query(connection, statement)
+                    if meta:
+                        html_parts.append(_sql_result_table(meta[0], meta[1])); continue
+                    translated = _mysql_to_sqlite(statement)
+                    cursor = connection.execute(translated)
+                    if cursor.description:
+                        html_parts.append(_sql_result_table([item[0] for item in cursor.description], cursor.fetchall()))
+                    else:
+                        messages.append('Query ' + str(index) + ' executed successfully. Rows affected: ' + str(max(cursor.rowcount, 0)))
+        output = '\\n'.join(messages)
+        return jsonify({'ok': True, 'output': output, 'html': ''.join(html_parts), 'final_val': ''})
+    except Exception as exc:
+        return jsonify({'ok': False, 'output': 'SQL error: ' + str(exc), 'html': ''.join(html_parts), 'final_val': ''})
 if __name__ == "__main__":
     print("\nhttp://127.0.0.1:8000\n")
     serve(app, host="127.0.0.1", port=8000, threads=8)

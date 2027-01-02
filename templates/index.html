@@ -365,7 +365,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
         <div onclick="selectWorkspace('notebook')">📒 Notebook</div>
         <div onclick="selectWorkspace('python')">🐍 Python</div>
         <div onclick="selectWorkspace('web')">🌐 HTML, CSS &amp; JavaScript</div>
-        <div onclick="selectWorkspace('sqlite')">🗄️ SQLite3 / SQL</div>
+        <div onclick="selectWorkspace('sqlite')">🗄️ MySQL Style SQL</div>
       </div>
     </div>
     <button id="top-run-btn" onclick="runScript()" title="Run current code" aria-label="Run current code">▶ Run</button>
@@ -645,12 +645,10 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
                 if (data.ok === false && data.output) {
                     resultHtml = `<pre style="margin:0;white-space:pre-wrap;color:#c0392b">${escapePreviewText(data.output)}</pre>`;
                 } else {
-                    if (data.html) resultHtml = data.html;
-                    const status = `<div class="sql-execution-status" style="margin-top:8px;color:#238636;font-size:13px;">Executed</div>`;
-                    resultHtml += status;
+                    if (data.output) resultHtml += `<pre style="margin:0 0 8px;white-space:pre-wrap;color:#238636">${escapePreviewText(data.output)}</pre>`;\n                    if (data.html) resultHtml += data.html;\n                    const status = `<div class="sql-execution-status" style="margin-top:8px;color:#238636;font-size:13px;">SQL executed</div>`;\n                    resultHtml += status;
                 }
                 outputDiv.innerHTML = resultHtml;
-            } catch (err) { outputDiv.textContent = "SQLite connection error: " + err; }
+            } catch (err) { outputDiv.textContent = "SQL connection error: " + err; }
             return;
         }
 
@@ -1115,7 +1113,7 @@ CodeMirror.defineMode("javascript", function(){ return {startState:function(){re
         if (languageTabs) languageTabs.style.display = workspace === 'web' ? 'flex' : 'none';
         document.getElementById('coding-output-page').style.display = 'none';
         document.body.classList.remove('terminal-open');
-        document.getElementById('mode-switch').textContent = workspace === 'notebook' ? '📒 Notebook ▾' : (workspace === 'python' ? '🐍 Python ▾' : (workspace === 'web' ? '🌐 HTML/CSS/JS ▾' : '🗄️ SQLite3 ▾'));
+        document.getElementById('mode-switch').textContent = workspace === 'notebook' ? '📒 Notebook ▾' : (workspace === 'python' ? '🐍 Python ▾' : (workspace === 'web' ? '🌐 HTML/CSS/JS ▾' : '🗄️ MySQL SQL ▾'));
         document.getElementById('top-run-btn').style.display = (workspace === 'python' || workspace === 'web') ? 'inline-flex' : 'none';
         if (!scriptEditor) {
             scriptEditor = CodeMirror.fromTextArea(document.getElementById('script-code'), {
